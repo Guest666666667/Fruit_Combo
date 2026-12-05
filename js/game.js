@@ -53,18 +53,15 @@ function gameOver(win){SND.over(win);
   over={win,rec,time,t:performance.now(),info:`斩杀 ${cuts} 只 · 合体 ${merges} 次 · 最高 ${TIERS[peak].n}`+(ownedText()?'\n'+ownedText():'')};
 }
 function spawnWave(){
-  const n=1+Math.floor(Math.random()*Math.min(4,1+time/30));
-  const top=Math.min(6,P.top+M.top,1+Math.floor(time/25)+M.top);
-  for(let i=0;i<n;i++){
-    const t=Math.max(M.noBlue?1:0,Math.floor(Math.pow(Math.random(),Math.max(.8,1.5-.25*M.top))*(top+1)));
-    queue.push({d:i*.2,t});
-  }
+  // three of a kind make the next tier, so monsters arrive in small same-tier groups from one side
+  const groups=1+Math.floor(Math.random()*Math.min(3,1+time/40)),top=Math.min(6,P.top+M.top,2+Math.floor(time/20)+M.top);
+  let d=0;for(let g=0;g<groups;g++){const t=Math.max(M.noBlue?1:0,Math.floor(Math.pow(Math.random(),Math.max(.7,1.3-.2*M.top))*(top+1)));
+    let n=Math.random()<.45?2:Math.random()<.5?3:1;if(n<3&&Math.random()<M.twin)n++;const side=Math.random()<.5?-1:1;for(let i=0;i<n;i++){queue.push({d,t,side});d+=.28}d+=.4}
 }
-function launch(t){
-  const r=TIERS[t].r,side=Math.random()<.5?-1:1,x=side*(vw/2-r-.05),y=VH*(.04+Math.random()*.36);
+function launch(t,sd){
+  const r=TIERS[t].r,side=sd||(Math.random()<.5?-1:1),x=side*(vw/2-r-.05),y=VH*(.04+Math.random()*.36);
   const vx=-side*(2.4+Math.random()*3.2),vy=1+Math.random()*3.5;
   mkFruit(t,x,y,vx,vy);
-  if(Math.random()<M.twin){mkFruit(t,x,y-r*2.4,vx*.9,vy)}
 }
 function lose(f){SND.lose(f.t>=maxTier);
   const cost=Math.round(DMG[f.t]*P.dmg*Math.max(.2,M.dmg));hp=Math.max(0,hp-cost);
@@ -108,12 +105,12 @@ function resample(pts){const out=[pts[0]];let acc=0;for(let i=1;i<pts.length;i++
     while(acc+d*(1-t0)>=SEGLEN){const need=SEGLEN-acc,t=t0+need/d;out.push({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});t0=t;acc=0}acc+=d*(1-t0)}
   const l=pts[pts.length-1],q=out[out.length-1];if(Math.hypot(l.x-q.x,l.y-q.y)>SEGLEN*.35)out.push(l);else out[out.length-1]=l;return out}
 function nearThorn(x,y,skip){let best=null;for(const p of pads){if(!p.dur||p===skip)continue;for(let i=1;i<p.pts.length;i++){const q=segDist(x,y,p.pts[i-1].x,p.pts[i-1].y,p.pts[i].x,p.pts[i].y);if(!best||q.d<best.d)best={d:q.d,x:q.cx,y:q.cy}}}return best}
-function mkThorn(pts,ends,segs){const L=Math.round(P.padLife*M.netLife);pads.push({pts,seg:segs||pts.slice(1).map(()=>L),max:L,ends:ends||['open','open'],dur:1,life:1,hit:new Map(),flash:0,fi:-1})}
+function mkThorn(pts,ends,segs){const L=Math.round(P.padLife*M.netLife);pads.push({pts,seg:segs||pts.slice(1).map(()=>L),max:L,ends:ends||['open','open'],dur:1,life:1,hit:new Map(),flash:0,fi:-1});const p=pads[pads.length-1],bi=p.seg.findIndex(v=>v<=0);if(bi>=0)p.brk=bi+1}
 function hitThorn(p,i,c){if(i<0)return;p.seg[i]-=c;p.flash=.12;p.fi=i;if(p.seg[i]<=0&&!p.brk)p.brk=i+1}
-function breakThorns(){for(const p of pads.filter(p=>p.brk)){const i=p.brk-1,a=p.pts[i],b=p.pts[i+1];
+function breakThorns(){for(let n=0;n<12;n++){const L=pads.filter(p=>p.brk&&p.life>0);if(!L.length)break;for(const p of L){const i=p.brk-1,a=p.pts[i],b=p.pts[i+1];
     splat((a.x+b.x)/2,(a.y+b.y)/2,0,Math.atan2(b.y-a.y,b.x-a.x)+Math.PI/2);SND.lose(false);p.life=0;
     if(i>=1)mkThorn(p.pts.slice(0,i+1),[p.ends[0],'cut'],p.seg.slice(0,i));
-    if(p.pts.length-i-1>=2)mkThorn(p.pts.slice(i+1),['cut',p.ends[1]],p.seg.slice(i+1))}}
+    if(p.pts.length-i-1>=2)mkThorn(p.pts.slice(i+1),['cut',p.ends[1]],p.seg.slice(i+1))}}}
 function startPiece(w){if(charge<.02){if(!stroke.warned){stroke.warned=1;float(w.x,w.y+.6,THORN_NAME+'耗尽','#c8302a',18)}return}stroke.piece={wpts:[clampZ(w)],len:0,spent:0}}
 function addPiecePt(w){const pc=stroke.piece,q=clampZ(w),l=pc.wpts[pc.wpts.length-1],d=Math.hypot(q.x-l.x,q.y-l.y);if(d<.15)return;
   const k=thornCost(),cost=d*k;
@@ -143,14 +140,42 @@ function endStroke(){if(stroke){finishPiece();stroke.end=performance.now()}strok
 
 // ---------- boss: the strongest monster, grown by the player, now has to be beaten ----------
 let boss=null;
-function startBoss(f){boss=f;f.boss=1;f.bmax=f.bhp=24;f.ph='rise';f.cd=3;f.flash=0;f.vx=0;f.vy=6;shakeT=.5;SND.boss();
+function startBoss(f){for(const o of fruits)o.bond=null;boss=f;f.boss=1;f.bmax=f.bhp=24;f.ph='rise';f.cd=3;f.flash=0;f.vx=0;f.vy=6;shakeT=.5;SND.boss();
   float(0,2,'夜魇王苏醒了！','#c8302a',34)}
 function bossStep(dt){const f=boss;if(f.dead){boss=null;return}
   f.flash=Math.max(0,f.flash-dt);const hover=VH/2-f.r-1.6,tx=Math.sin(time*.7)*(vw/2-f.r-.3);
   if(f.ph==='rise'){f.vy+=(hover-f.y)*3*dt-f.vy*1.5*dt;f.vx+=(tx-f.x)*1.5*dt-f.vx*1.2*dt;if(Math.abs(f.y-hover)<.4){f.ph='hover'}}
   else if(f.ph==='hover'){f.vy=(hover-f.y)*3;f.vx=(tx-f.x)*1.4;f.cd-=dt;
-    if(f.cd<=0){f.ph='dive';f.vy=-4;f.vx=((Math.random()-.5)*vw*.5-f.x)*.35;float(f.x,f.y-f.r-.4,'俯冲！','#c8302a',22);SND.roar()}}
+    if(f.cd<=0)bossPick(f)}
+  else if(f.ph==='wind'){f.vy=(hover-f.y)*3;f.vx=(tx-f.x)*.4;f.wt-=dt;if(f.wt<=0)bossCast(f)}
 }
+
+// boss skills: each one is telegraphed for about a second before it lands
+//  dive    – a red warning column marks where it will crash into the defence line
+//  rend    – red X marks appear on up to three thorn segments, then they snap
+//  summon  – two portals open at the edges, then a pack of small monsters pours out
+function bossPick(f){const segs=[];for(const p of pads)if(p.dur)p.seg.forEach((v,i)=>{if(v>0)segs.push({p,i})});
+  const low=f.bhp<=f.bmax/2,opts=[['dive',3],['summon',low?3:1.6]];if(segs.length)opts.push(['rend',low?2.5:1.6]);
+  let r=Math.random()*opts.reduce((s,o)=>s+o[1],0),k='dive';for(const o of opts){r-=o[1];if(r<=0){k=o[0];break}}
+  f.ph='wind';f.skill=k;f.wt=k==='dive'?.9:1.2;f.w0=f.wt;SND.roar();
+  if(k==='dive')f.tx=Math.max(-vw/2+f.r,Math.min(vw/2-f.r,(Math.random()-.5)*vw*.7));
+  if(k==='rend'){f.tg=[];for(let n=0;n<3&&segs.length;n++)f.tg.push(segs.splice(Math.random()*segs.length|0,1)[0])}
+  if(k==='summon'){f.tg=[];const n=3+(low?2:0);for(let i=0;i<n;i++)f.tg.push({side:i%2?1:-1,y:VH*(.05+Math.random()*.3),t:Math.random()<.6?0:Math.random()<.7?1:2})}}
+function bossCast(f){const k=f.skill;f.cd=1.6+f.bhp/16;
+  if(k==='dive'){f.ph='dive';f.vy=-4;f.vx=(f.tx-f.x)*.45}
+  else{f.ph='hover';
+    if(k==='rend'){for(const g of f.tg)if(pads.includes(g.p)&&g.p.seg[g.i]>0)hitThorn(g.p,g.i,999);shakeT=.25}
+    if(k==='summon')for(const g of f.tg){const r=TIERS[g.t].r;mkFruit(g.t,g.side*(vw/2-r-.05),g.y,-g.side*(2.4+Math.random()*3),1+Math.random()*3)}}
+  f.tg=null}
+function drawBossFx(now){const f=boss;if(!f||f.dead||f.ph!=='wind')return;const u=ch/VH,k=1-f.wt/f.w0,bl=.55+.45*Math.sin(now/70);
+  const q=toS(f.x,f.y);ctx.globalAlpha=.35+.4*k;ctx.lineWidth=4+6*k;ctx.strokeStyle='#c8302a';ctx.beginPath();ctx.arc(q.x,q.y,f.r*u*(1.15+.25*k),0,7);ctx.stroke();ctx.globalAlpha=1;
+  if(f.skill==='dive'){const x=toS(f.tx,0).x,w=f.r*u*1.6;ctx.globalAlpha=(.15+.25*k)*bl;ctx.fillStyle='#c8302a';ctx.fillRect(x-w/2,q.y,w,ch-q.y);ctx.globalAlpha=.8*bl;
+    ctx.fillStyle='#c8302a';for(let y=q.y+f.r*u+30;y<ch-20;y+=46){ctx.beginPath();ctx.moveTo(x-14,y);ctx.lineTo(x,y+16);ctx.lineTo(x+14,y);ctx.lineTo(x+14,y+6);ctx.lineTo(x,y+22);ctx.lineTo(x-14,y+6);ctx.fill()}ctx.globalAlpha=1}
+  if(f.skill==='rend'&&f.tg)for(const g of f.tg){if(!pads.includes(g.p))continue;const a=g.p.pts[g.i],b=g.p.pts[g.i+1];if(!a||!b)continue;const m=toS((a.x+b.x)/2,(a.y+b.y)/2),s=10+8*k;
+    ctx.globalAlpha=bl;ctx.strokeStyle='#000';ctx.lineWidth=8;ctx.beginPath();ctx.moveTo(m.x-s,m.y-s);ctx.lineTo(m.x+s,m.y+s);ctx.moveTo(m.x+s,m.y-s);ctx.lineTo(m.x-s,m.y+s);ctx.stroke();
+    ctx.strokeStyle='#c8302a';ctx.lineWidth=4;ctx.stroke();ctx.beginPath();ctx.arc(m.x,m.y,s*1.5,0,7);ctx.lineWidth=2;ctx.stroke();ctx.globalAlpha=1}
+  if(f.skill==='summon'&&f.tg)for(const g of f.tg){const p=toS(g.side*(vw/2-.2),g.y),r=(10+18*k)*(1+g.t*.2);ctx.save();ctx.translate(p.x,p.y);ctx.rotate(now/180*g.side);
+    ctx.fillStyle='#000';ctx.beginPath();ctx.ellipse(0,0,r*.6,r,0,0,7);ctx.fill();ctx.strokeStyle='#c8302a';ctx.lineWidth=3;for(let i=0;i<3;i++){ctx.beginPath();ctx.arc(0,0,r*(.4+i*.25),i,i+3.6);ctx.stroke()}ctx.restore()}}
 function bossHit(f,a,b){const st=stroke||{};if(st.bossT&&time-st.bossT<.2)return;st.bossT=time;
   let dmg=1+M.bossDmg;if(M.behead&&f.ph==='dive'){dmg+=2;f.ph='rise';f.vy=7;f.cd=2.5;float(f.x,f.y+f.r+1,'斩首！','#d8382c',26)}
   const hb=f.bhp;f.bhp=Math.max(0,f.bhp-dmg);f.flash=.15;SND.cut(5);splat(f.x,f.y,6,Math.atan2(b.y-a.y,b.x-a.x));juice(f.t,f.x,f.y,8);
@@ -169,15 +194,17 @@ function step(dt){
   if(M.meteor){meteorT-=dt;if(meteorT<=0){meteorT=20;const t=Math.max(1,stage),x=(Math.random()-.5)*vw*.6;mkFruit(t,x,VH/2+TIERS[t].r,0,-1.5);float(x,VH/2-1.2,'坠星魔','#e0a63a',20)}}
   time+=dt;charge=Math.min(CAP(),charge+dt*M.regen/P.recharge);if(M.hpRegen)hp=Math.min(HPM(),hp+dt*M.hpRegen*P.heal);
   spawnT-=dt;if(spawnT<=0){spawnWave();spawnT=P.spawn*M.spawn*(.75+Math.random()*.5)*Math.max(.55,1-time/240)}
-  for(const q of queue){q.d-=dt;if(q.d<=0){launch(q.t);q.done=1}}queue=queue.filter(q=>!q.done);
+  for(const q of queue){q.d-=dt;if(q.d<=0){launch(q.t,q.side);q.done=1}}queue=queue.filter(q=>!q.done);
   updatePets(dt);
   if(boss)bossStep(dt*P.mspd);
+  for(const f of fruits){const o=f.bond;if(!o)continue;if(o.dead||o.bond!==f){f.bond=null;continue}   // bonded pairs are held together by a short ink tether
+    if(f.id<o.id&&!f.held&&!o.held){const dx=o.x-f.x,dy=o.y-f.y,d=Math.hypot(dx,dy)||1e-4,ex=d-(f.r+o.r)*.98;if(ex>0){const k=Math.min(1,ex*7*dt),nx=dx/d,ny=dy/d;f.vx+=nx*k*6;f.vy+=ny*k*6;o.vx-=nx*k*6;o.vy-=ny*k*6}}}
   const live=fruits.filter(f=>!f.dead&&!f.held&&!f.boss);
   for(let i=0;i<live.length;i++)for(let j=i+1;j<live.length;j++){
     const a=live[i],b=live[j];if(a.dead||b.dead)continue;
     const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1e-4,rr=a.r+b.r;
-    if(a.t===b.t&&!(boss&&a.t===TIERS.length-2)){
-      if(d<rr){merge(a,b);continue}
+    if(a.t===b.t&&a.bond!==b&&!boss){
+      if(d<rr){join(a,b);continue}
       const mg=P.magnet*M.magnet;if(mg>0&&d<rr*3.2){const k=mg*4/d*dt;a.vx+=dx*k/d;a.vy+=dy*k/d;b.vx-=dx*k/d;b.vy-=dy*k/d}
     }else if(d<rr){
       const nx=dx/d,ny=dy/d,ma=a.r*a.r,mb=b.r*b.r,ov=rr-d;
@@ -214,13 +241,16 @@ function step(dt){
   {const lm=fruits.reduce((m,f)=>Math.max(m,f.t),0);if(lm<maxTier){if(maxTier>=2)float(0,VH/2-4.4,TIERS[maxTier].n+'没了 · 进度回落到 '+TIERS[lm].n,'#c8302a',20)}maxTier=lm}
   for(const p of pads){if(p.dur)p.flash=Math.max(0,p.flash-dt);else p.life-=dt}pads=pads.filter(p=>p.life>0);
 }
-function merge(a,b){
-  const t=a.t,x=(a.x+b.x)/2,y=(a.y+b.y)/2,vx=(a.vx+b.vx)/2,vy=Math.max((a.vy+b.vy)/2,0)+3;
-  killFruit(a);killFruit(b);merges++;juice(t,x,y,10);SND.merge(t+1);
+function join(a,b){
+  if(!a.bond&&!b.bond){a.bond=b;b.bond=a;SND.bond&&SND.bond(a.t);return}       // two of a kind: bond and wait for a third
+  const p=a.bond?a:b,q=p===a?b:a;merge(p,p.bond,q)}
+function merge(...fs){
+  const n=fs.length,t=fs[0].t,x=fs.reduce((s,f)=>s+f.x,0)/n,y=fs.reduce((s,f)=>s+f.y,0)/n,vx=fs.reduce((s,f)=>s+f.vx,0)/n,vy=Math.max(fs.reduce((s,f)=>s+f.vy,0)/n,0)+3;
+  for(const f of fs){if(f.bond&&!fs.includes(f.bond))f.bond.bond=null;f.bond=null;killFruit(f)}merges++;juice(t,x,y,10);SND.merge(t+1);
   const nf=mkFruit(t+1,x,y,vx,vy*M.pop,true);
   if(t+1>stage&&t+1<TIERS.length-1){stage=t+1;lvl++;pend++;pts++;SND.level(stage)}
   float(x,y+TIERS[t+1].r+.3,'合体 '+TIERS[t+1].n,'#e0a63a',18+t);
-  if(M.mergeHeal){const h=Math.round(M.mergeHeal*(3+t)*P.heal);hp=Math.min(HPM(),hp+h);float(x,y-.6,'+'+h+' 城防','#8aa04a',16)}
+  if(M.mergeHeal){const h=Math.round(M.mergeHeal*(5+t*2)*P.heal);hp=Math.min(HPM(),hp+h);float(x,y-.6,'+'+h+' 城防','#8aa04a',16)}
   if(t+1<TIERS.length-1&&Math.random()<M.dup){mkFruit(t,x+(Math.random()<.5?-1:1)*(TIERS[t].r+TIERS[t+1].r+.1),y,vx,vy+1,true);float(x,y+1.4,'分株','#e0a63a',18)}
   if(pn('firefly')){const R=1.6+.6*pn('firefly'),T=pl('firefly')>=2?2.5:1.5;for(const o of fruits)if(!o.dead&&!o.boss&&Math.hypot(o.x-x,o.y-y)<R+o.r)o.slow=Math.max(o.slow||0,T)}
   if(M.shock)for(const o of fruits)if(!o.dead&&o!==nf&&Math.hypot(o.x-x,o.y-y)<3){o.vy=Math.max(o.vy,0)+5}
@@ -231,6 +261,9 @@ function merge(a,b){
 
 // ---------- monster faces: drawn on the 2D layer over each 3D body ----------
 function drawFaces(now){const u=ch/VH;
+  for(const f of fruits){const o=f.bond;if(!o||f.dead||o.dead||f.id>o.id||!f.m.visible||!o.m.visible)continue;const a=toS(f.x,f.y),b=toS(o.x,o.y),mx=(a.x+b.x)/2,my=(a.y+b.y)/2,ang=Math.atan2(b.y-a.y,b.x-a.x),R=Math.max(f.r,o.r)*u;
+    ctx.save();ctx.translate(mx,my);ctx.rotate(ang);ctx.strokeStyle='#000';ctx.lineWidth=5;for(const s of[-1,0,1]){ctx.beginPath();ctx.moveTo(-10,s*R*.3-6);ctx.lineTo(10,s*R*.3+6);ctx.stroke()}ctx.restore();
+    const py=Math.min(a.y,b.y)-R*1.55-14-2*Math.sin(now/200);for(let i=0;i<3;i++){ctx.beginPath();ctx.arc(mx+(i-1)*17,py,7,0,7);ctx.fillStyle=i<2?'#c8302a':'rgba(0,0,0,.35)';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle=i<2?'#000':'#efe3c4';ctx.stroke()}}
   for(const f of fruits){if(f.dead||!f.m.visible)continue;const q=toS(f.x,f.y),R=f.r*u*(f.m.scale.x||1),t=f.t,lk=Math.max(-1,Math.min(1,f.vx/6)),bl=(Math.sin(now/900+f.id*7)>.97)?.15:1;
     ctx.save();ctx.translate(q.x-R*.08,q.y-R*.06);
     const K='#000',B='#efe3c4';ctx.fillStyle=K;ctx.strokeStyle=K;ctx.lineJoin='round';
@@ -284,7 +317,7 @@ function draw2d(){
         for(const[sx,len]of[[-4,13],[1,8],[5,11]]){ctx.beginPath();ctx.moveTo(q.x-uy*(sx-3),q.y+ux*(sx-3));ctx.lineTo(q.x+ux*len-uy*sx,q.y+uy*len+ux*sx);ctx.lineTo(q.x-uy*(sx+3),q.y+ux*(sx+3));ctx.closePath();ctx.fillStyle='#efe3c4';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#000';ctx.stroke()}}
       else{const n=nearThorn(w.x,w.y,p);if(n&&n.d<.15){ctx.beginPath();ctx.arc(q.x,q.y,9,0,7);ctx.fillStyle='#000';ctx.fill();ctx.beginPath();ctx.arc(q.x,q.y,9,0,7);ctx.lineWidth=2;ctx.strokeStyle='#efe3c4';ctx.stroke();
         ctx.beginPath();ctx.arc(q.x+2,q.y-2,3,0,7);ctx.fillStyle='#b3261e';ctx.fill()}}}}
-  ctx.globalAlpha=1;drawFaces(now);
+  ctx.globalAlpha=1;drawBossFx(now);drawFaces(now);
   const u=ch/VH;splats=splats.filter(p=>now-p.t<1400);for(const p of splats){const q=toS(p.x,p.y),a=1-(now-p.t)/1400,r=p.r*u*(1+Math.min(1,(now-p.t)/120)*.4);ctx.globalAlpha=a;ctx.fillStyle=p.c;ctx.beginPath();
     for(let i=0;i<9;i++){const an=i/9*Math.PI*2,rr2=r*(.7+.3*Math.sin(p.k+i*2.3));i?ctx.lineTo(q.x+Math.cos(an)*rr2,q.y+Math.sin(an)*rr2):ctx.moveTo(q.x+Math.cos(an)*rr2,q.y+Math.sin(an)*rr2)}ctx.fill()}ctx.globalAlpha=1;
   drawPets(now);

@@ -49,6 +49,7 @@ const SND=(()=>{
     lose(big){if(!ac)return;const T=now();nz(T,.3,big?.5:.3,'lowpass',400,120);osc('sine',big?70:110,T,.003,big?.5:.3,.4,sfxG,35)},
     light(){if(!ac)return;const T=now();[74,77,81,86].forEach((m,i)=>bell(m,T+i*.08,.12,sfxG))},
     pick(){if(!ac)return;const T=now();bell(69,T,.14,sfxG);bell(74,T+.1,.14,sfxG)},
+    bond(t){if(!ac)return;const T=now(),m=[62,65,69,72,74,77,81,86][t]||74;bell(m,T,.09,sfxG)},
     boss(){if(!ac)return;const T=now();organ([26,33,38,41],T,2.2,.06);osc('sine',55,T,.05,.5,1.6,sfxG,28);[50,53,56].forEach((m,i)=>bell(m,T+.3+i*.25,.16,sfxG))},
     roar(){if(!ac)return;const T=now();nz(T,.5,.3,'lowpass',600,150);osc('sawtooth',80,T,.05,.12,.45,sfxG,45)},
     over(win){if(!ac)return;const T=now();if(win)[62,66,69,74,78].forEach((m,i)=>bell(m,T+i*.12,.16,sfxG));else{organ([38,41,45,50],T,1.6,.05);osc('sine',60,T,.01,.5,1.2,sfxG,30)}}
