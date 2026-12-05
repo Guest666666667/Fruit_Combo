@@ -1,0 +1,342 @@
+// 切合果园 · Game state, flow, slicing, vine nets, physics, merging, in-play 2D effects and the main loop.
+// All game files share one global scope and load in order: data, platform, audio, render, game, ui.
+// state
+let state='menu',fruits=[],halves=[],drops=[],pads=[],floats=[],trails=[],queue=[];
+let hp=HPMAX,best=0,charge=4,time=0,spawnT=.6,maxTier=0,peak=0,stroke=null,uid=0,merges=0,cuts=0;
+best=+PF.get('fc-best-time')||0;
+const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+
+function mkFruit(t,x,y,vx,vy,pop){
+  const m=new THREE.Mesh(geo[t],mat[t]);{const o=new THREE.Mesh(geo[t],inkMat);o.scale.setScalar(1+.07/TIERS[t].r);m.add(o)}
+  if(t!==0&&t!==6){const s=new THREE.Mesh(stemGeo,stemMat);s.position.y=TIERS[t].r+.06;s.rotation.z=.3;m.add(s)}
+  m.position.set(x,y,0);m.rotation.set(Math.random()*.6-.3,Math.random()*6,0);scene.add(m);
+  const f={id:uid++,t,x,y,vx,vy,r:TIERS[t].r,m,spin:(Math.random()-.5)*3,pop:pop?0:1};
+  fruits.push(f);if(t>maxTier){maxTier=t;drawLadder()}if(t>peak)peak=t;return f;
+}
+function killFruit(f){scene.remove(f.m);f.dead=true}
+function mkHalf(t,x,y,vx,vy,ang){
+  const o=new THREE.Group(),i=new THREE.Group();i.rotation.x=-Math.PI/2-.6;
+  const c=new THREE.Mesh(capGeo[t],capMat[t]);c.rotation.y=Math.PI;
+  const ink=new THREE.Mesh(hemiGeo[t],inkMat);ink.scale.setScalar(1+.07/TIERS[t].r);i.add(ink,new THREE.Mesh(hemiGeo[t],hemiMat[t]),c);o.add(i);o.rotation.z=ang;o.position.set(x,y,0);scene.add(o);
+  halves.push({o,x,y,vx,vy,life:1.6,spin:(Math.random()-.5)*5});
+}
+function juice(t,x,y,n){
+  for(let k=0;k<n&&drops.length<220;k++){
+    const m=new THREE.Mesh(dropGeo,dropMat[t]);m.position.set(x,y,1);scene.add(m);
+    const a=Math.random()*Math.PI*2,s=2+Math.random()*5;
+    drops.push({m,x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s+2,life:.5+Math.random()*.3});
+  }
+}
+function float(x,y,txt,col,size){floats.push({x,y,txt,col,size:size||20,life:1})}
+
+let hudKey='';
+// three-choice rewards: the next node of each skill-tree arm, or an animal (+1 or level up)
+function draft(){
+  const pool=PK.filter(petAvail),out=[];
+  while(out.length<3&&pool.length)out.push({k:pool.splice(Math.floor(Math.random()*pool.length),1)[0]});
+  return out;
+}
+const armOf=id=>ARMS.find(a=>a.nodes.includes(id));
+function ownedText(){const a=PK.filter(pn).map(k=>PETDEF[k].n+'×'+pn(k)+' Lv'+pl(k)),b=[...lit].map(id=>CMAP[id].n);return [a.length?'伙伴：'+a.join('、'):'',b.length?'祝福：'+b.join('、'):''].filter(Boolean).join('\n')}
+
+// game flow
+function clearAll(){
+  [...fruits.map(f=>f.m),...halves.map(h=>h.o),...drops.map(d=>d.m)].forEach(m=>scene.remove(m));
+  fruits=[];halves=[];drops=[];pads=[];floats=[];trails=[];queue=[];stroke=null;pets=[];webs=[];nuts=[];
+}
+function start(){boss=null;
+  clearAll();M={...M0};lit=new Set();pts=0;meteorT=20;slowT=0;PN={};PL={};lvl=1;pend=0;stage=0;hp=HPMAX;charge=0;time=0;spawnT=.6;maxTier=0;peak=0;merges=0;cuts=0;hudKey='';
+  ov=null;over=null;SND.level(0);state='play';   // no free companion or blessing at the start: both come only from reaching new stages
+}
+function gameOver(win){SND.over(win);
+  state='over';const rec=win&&(!best||time<best);if(rec){best=time;PF.set('fc-best-time',best)}
+  over={win,rec,time,t:performance.now(),info:`斩杀 ${cuts} 只 · 合体 ${merges} 次 · 最高 ${TIERS[peak].n}`+(ownedText()?'\n'+ownedText():'')};
+}
+function spawnWave(){
+  const n=1+Math.floor(Math.random()*Math.min(4,1+time/30));
+  const top=Math.min(6,P.top+M.top,1+Math.floor(time/25)+M.top);
+  for(let i=0;i<n;i++){
+    const t=Math.max(M.noBlue?1:0,Math.floor(Math.pow(Math.random(),Math.max(.8,1.5-.25*M.top))*(top+1)));
+    queue.push({d:i*.2,t});
+  }
+}
+function launch(t){
+  const r=TIERS[t].r,side=Math.random()<.5?-1:1,x=side*(vw/2-r-.05),y=VH*(.04+Math.random()*.36);
+  const vx=-side*(2.4+Math.random()*3.2),vy=1+Math.random()*3.5;
+  mkFruit(t,x,y,vx,vy);
+  if(Math.random()<M.twin){mkFruit(t,x,y-r*2.4,vx*.9,vy)}
+}
+function lose(f){SND.lose(f.t>=maxTier);
+  const cost=Math.round(DMG[f.t]*P.dmg*Math.max(.2,M.dmg));hp=Math.max(0,hp-cost);
+  float(f.x,-VH/2+1.2,f.t>=3?TIERS[f.t].n+'冲破防线 -'+cost:'-'+cost,'#c8302a',20+f.t*2);killFruit(f);
+  if(f.t>=maxTier)shakeT=.3;
+  if(hp<=0){if(M.revive===1){M.revive=2;hp=40;float(0,0,'月光庇护：复活','#e0a63a',28)}else gameOver(false)}
+}
+
+// slicing / paddles
+function segDist(px,py,ax,ay,bx,by){
+  const dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy||1e-6;let u=((px-ax)*dx+(py-ay)*dy)/l;u=Math.max(0,Math.min(1,u));
+  const cx=ax+u*dx,cy=ay+u*dy;return{d:Math.hypot(px-cx,py-cy),cx,cy};
+}
+let splats=[];
+function splat(x,y,t,ang){const n=4+t;for(let i=0;i<n;i++){const a=ang+(Math.random()-.5)*1.2+(i%2?Math.PI:0),d=TIERS[t].r*(.6+Math.random()*1.6);
+  splats.push({x:x+Math.cos(a)*d,y:y+Math.sin(a)*d,r:(.08+Math.random()*.16)*(1+t*.15),c:i%3?hex(TIERS[t].f):'#000',t:performance.now(),k:Math.random()*9})}
+  if(splats.length>90)splats.splice(0,splats.length-90)}
+function slice(f,a,b,chain){const st=stroke||{combo:0};
+  const ang=Math.atan2(b.y-a.y,b.x-a.x),nx=-Math.sin(ang),ny=Math.cos(ang);
+  killFruit(f);cuts++;SND.cut(f.t);splat(f.x,f.y,f.t,ang);
+  mkHalf(f.t,f.x,f.y,f.vx+nx*2.2,f.vy+ny*2.2,ang);mkHalf(f.t,f.x,f.y,f.vx-nx*2.2,f.vy-ny*2.2,ang+Math.PI);
+  juice(f.t,f.x,f.y,8+f.t*2);
+  // killing heals nothing by itself; only the 斩 ring's 饮血 gives a little back on combos
+  st.combo++;const th=M.combo?2:3,isCombo=st.combo>=th,mult=isCombo?(M.combo?2:1.5):1;
+  charge=Math.min(CAP(),charge+(P.cutCharge+M.cutCharge)*mult);
+  if(M.leech&&isCombo){const before=hp;hp=Math.min(HPM(),hp+1*P.heal);if(hp>before)float(f.x,f.y+f.r,'+1 城防','#8fb04a',18)}
+  if(M.slowCut&&st.combo===4){slowT=1.5;float(f.x,f.y+1.6,'月光刃','#efe3c4',22)}
+  if(isCombo)float(f.x,f.y+f.r+.9,'连斩 ×'+st.combo,'#7ff3ff',24);
+  if(!chain&&M.cleave&&Math.random()<M.cleave){let o=null,od=2.2;for(const q of fruits){if(q.dead||q.held||q.boss||q.t>f.t)continue;const dd=Math.hypot(q.x-f.x,q.y-f.y);if(dd<od){od=dd;o=q}}
+    if(o){float(o.x,o.y+o.r+.4,'溅血','#d8382c',18);slice(o,{x:f.x,y:f.y},{x:o.x,y:o.y},true)}}
+}
+const zoneTop=()=>-VH/2+VH*P.zone;
+// ---------- 荆魂 (thorn energy): every stroke cuts anywhere; inside the defence zone it also grows thorns, paid by length ----------
+const THORN_NAME='荆魂';
+function thornEnergy(){return{cur:charge,max:CAP(),name:THORN_NAME,low:charge<.05}}   // for the HUD: current / max in 格
+const thornCost=()=>Math.max(.25,M.netCost*(1-Math.min(.7,M.netFree)))/P.unitLen;  // energy per world unit of thorn
+const clampZ=w=>({x:Math.max(-vw/2,Math.min(vw/2,w.x)),y:Math.min(zoneTop(),w.y)});
+// ---------- thorn network: thorns are chains of segments; new thorns snap onto old ones, and each segment wears out on its own ----------
+const SEGLEN=.5,SNAP=.55;
+function resample(pts){const out=[pts[0]];let acc=0;for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i];let d=Math.hypot(b.x-a.x,b.y-a.y),t0=0;
+    while(acc+d*(1-t0)>=SEGLEN){const need=SEGLEN-acc,t=t0+need/d;out.push({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});t0=t;acc=0}acc+=d*(1-t0)}
+  const l=pts[pts.length-1],q=out[out.length-1];if(Math.hypot(l.x-q.x,l.y-q.y)>SEGLEN*.35)out.push(l);else out[out.length-1]=l;return out}
+function nearThorn(x,y,skip){let best=null;for(const p of pads){if(!p.dur||p===skip)continue;for(let i=1;i<p.pts.length;i++){const q=segDist(x,y,p.pts[i-1].x,p.pts[i-1].y,p.pts[i].x,p.pts[i].y);if(!best||q.d<best.d)best={d:q.d,x:q.cx,y:q.cy}}}return best}
+function mkThorn(pts,ends,segs){const L=Math.round(P.padLife*M.netLife);pads.push({pts,seg:segs||pts.slice(1).map(()=>L),max:L,ends:ends||['open','open'],dur:1,life:1,hit:new Map(),flash:0,fi:-1})}
+function hitThorn(p,i,c){if(i<0)return;p.seg[i]-=c;p.flash=.12;p.fi=i;if(p.seg[i]<=0&&!p.brk)p.brk=i+1}
+function breakThorns(){for(const p of pads.filter(p=>p.brk)){const i=p.brk-1,a=p.pts[i],b=p.pts[i+1];
+    splat((a.x+b.x)/2,(a.y+b.y)/2,0,Math.atan2(b.y-a.y,b.x-a.x)+Math.PI/2);SND.lose(false);p.life=0;
+    if(i>=1)mkThorn(p.pts.slice(0,i+1),[p.ends[0],'cut'],p.seg.slice(0,i));
+    if(p.pts.length-i-1>=2)mkThorn(p.pts.slice(i+1),['cut',p.ends[1]],p.seg.slice(i+1))}}
+function startPiece(w){if(charge<.02){if(!stroke.warned){stroke.warned=1;float(w.x,w.y+.6,THORN_NAME+'耗尽','#c8302a',18)}return}stroke.piece={wpts:[clampZ(w)],len:0,spent:0}}
+function addPiecePt(w){const pc=stroke.piece,q=clampZ(w),l=pc.wpts[pc.wpts.length-1],d=Math.hypot(q.x-l.x,q.y-l.y);if(d<.15)return;
+  const k=thornCost(),cost=d*k;
+  if(cost>=charge){const fr=charge/cost;pc.wpts.push({x:l.x+(q.x-l.x)*fr,y:l.y+(q.y-l.y)*fr});pc.len+=d*fr;pc.spent+=charge;charge=0;finishPiece();return}
+  charge-=cost;pc.spent+=cost;pc.wpts.push(q);pc.len+=d}
+function finishPiece(){const pc=stroke&&stroke.piece;if(!pc)return;stroke.piece=null;let pts=pc.wpts;
+  if(pc.len<PADMIN*.6){charge+=pc.spent;const need=PADMIN*thornCost();if(charge<need)return;charge-=need;const c=pts[pts.length-1];pts=[{x:c.x-PADMIN/2,y:c.y},{x:c.x+PADMIN/2,y:c.y}]}
+  for(const e of[0,pts.length-1]){const n=nearThorn(pts[e].x,pts[e].y);if(n&&n.d<SNAP)pts[e]={x:n.x,y:n.y}}   // ends snap onto nearby thorns so the vines join up
+  mkThorn(resample(pts));SND.net()}   // thorns stay until their segments are worn through
+function beginStroke(p){p.t=performance.now();
+  const w=toW(p.x,p.y);
+  stroke={pts:[p],w0:w,wl:w,kind:'blade',combo:0,piece:null,lt:p.t};trails.push(stroke);
+  if(w.y<=zoneTop())startPiece(w);
+}
+function moveStroke(p){if(!stroke||state!=='play')return;p.t=performance.now();stroke.pts.push(p);
+  const wp=toW(p.x,p.y),wprev=stroke.wl;stroke.wl=wp;
+  const dtS=Math.max(.004,(p.t-(stroke.lt||p.t-16))/1000),sp=Math.hypot(wp.x-wprev.x,wp.y-wprev.y)/dtS;stroke.lt=p.t;
+  stroke.v=stroke.v==null?sp:stroke.v*.5+sp*.5;
+  if(stroke.v>=P.cutSpd){p.fast=1;stroke.lf=p.t;checkCut(wprev,wp)}else if(p.t-(stroke.lf||0)>120)stroke.combo=0;
+  const inZ=wp.y<=zoneTop();
+  if(stroke.piece){if(inZ)addPiecePt(wp);else{addPiecePt(wp);finishPiece()}}else if(inZ)startPiece(wp);
+}
+function checkCut(a,b){for(const f of fruits)if(!f.dead&&segDist(f.x,f.y,a.x,a.y,b.x,b.y).d<f.r+M.blade){if(f.boss)bossHit(f,a,b);else slice(f,a,b)}}
+function endStroke(){if(stroke){finishPiece();stroke.end=performance.now()}stroke=null}
+
+
+
+// ---------- boss: the strongest monster, grown by the player, now has to be beaten ----------
+let boss=null;
+function startBoss(f){boss=f;f.boss=1;f.bmax=f.bhp=24;f.ph='rise';f.cd=3;f.flash=0;f.vx=0;f.vy=6;shakeT=.5;SND.boss();
+  float(0,2,'夜魇王苏醒了！','#c8302a',34)}
+function bossStep(dt){const f=boss;if(f.dead){boss=null;return}
+  f.flash=Math.max(0,f.flash-dt);const hover=VH/2-f.r-1.6,tx=Math.sin(time*.7)*(vw/2-f.r-.3);
+  if(f.ph==='rise'){f.vy+=(hover-f.y)*3*dt-f.vy*1.5*dt;f.vx+=(tx-f.x)*1.5*dt-f.vx*1.2*dt;if(Math.abs(f.y-hover)<.4){f.ph='hover'}}
+  else if(f.ph==='hover'){f.vy=(hover-f.y)*3;f.vx=(tx-f.x)*1.4;f.cd-=dt;
+    if(f.cd<=0){f.ph='dive';f.vy=-4;f.vx=((Math.random()-.5)*vw*.5-f.x)*.35;float(f.x,f.y-f.r-.4,'俯冲！','#c8302a',22);SND.roar()}}
+}
+function bossHit(f,a,b){const st=stroke||{};if(st.bossT&&time-st.bossT<.2)return;st.bossT=time;
+  let dmg=1+M.bossDmg;if(M.behead&&f.ph==='dive'){dmg+=2;f.ph='rise';f.vy=7;f.cd=2.5;float(f.x,f.y+f.r+1,'斩首！','#d8382c',26)}
+  const hb=f.bhp;f.bhp=Math.max(0,f.bhp-dmg);f.flash=.15;SND.cut(5);splat(f.x,f.y,6,Math.atan2(b.y-a.y,b.x-a.x));juice(f.t,f.x,f.y,8);
+  charge=Math.min(CAP(),charge+P.cutCharge*.5);f.vy+=2;   // hitting the boss heals nothing
+  float(f.x+(Math.random()-.5),f.y+f.r,'-'+dmg,'#efe3c4',22);
+  if(f.bhp<=0){killFruit(f);boss=null;cuts++;const an=Math.atan2(b.y-a.y,b.x-a.x);
+    for(let i=0;i<3;i++)mkHalf(f.t,f.x,f.y,Math.cos(an+i)*3,4+i,an+i*2);juice(f.t,f.x,f.y,40);shakeT=.6;state='won';
+    float(f.x,f.y,'夜魇王倒下了','#efe3c4',36);setTimeout(()=>gameOver(true),1200)}
+  else if(Math.floor(hb/6)!==Math.floor(f.bhp/6))f.cd=Math.min(f.cd,.6)}
+function bossBreach(f){const cost=Math.round(22*Math.max(.3,M.dmg));hp=Math.max(0,hp-cost);shakeT=.45;SND.lose(true);
+  float(f.x,-VH/2+1.6,'防线被撞 -'+cost,'#c8302a',26);f.y=-VH/2+f.r;f.vy=13;f.ph='rise';f.cd=3.2+f.bhp/12;
+  if(hp<=0){if(M.revive===1){M.revive=2;hp=40;float(0,0,'月光庇护：复活','#e0a63a',28)}else gameOver(false)}}
+
+// physics
+function step(dt){
+  if(M.meteor){meteorT-=dt;if(meteorT<=0){meteorT=20;const t=Math.max(1,stage),x=(Math.random()-.5)*vw*.6;mkFruit(t,x,VH/2+TIERS[t].r,0,-1.5);float(x,VH/2-1.2,'坠星魔','#e0a63a',20)}}
+  time+=dt;charge=Math.min(CAP(),charge+dt*M.regen/P.recharge);if(M.hpRegen)hp=Math.min(HPM(),hp+dt*M.hpRegen*P.heal);
+  spawnT-=dt;if(spawnT<=0){spawnWave();spawnT=P.spawn*M.spawn*(.75+Math.random()*.5)*Math.max(.55,1-time/240)}
+  for(const q of queue){q.d-=dt;if(q.d<=0){launch(q.t);q.done=1}}queue=queue.filter(q=>!q.done);
+  updatePets(dt);
+  if(boss)bossStep(dt*P.mspd);
+  const live=fruits.filter(f=>!f.dead&&!f.held&&!f.boss);
+  for(let i=0;i<live.length;i++)for(let j=i+1;j<live.length;j++){
+    const a=live[i],b=live[j];if(a.dead||b.dead)continue;
+    const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1e-4,rr=a.r+b.r;
+    if(a.t===b.t&&!(boss&&a.t===TIERS.length-2)){
+      if(d<rr){merge(a,b);continue}
+      const mg=P.magnet*M.magnet;if(mg>0&&d<rr*3.2){const k=mg*4/d*dt;a.vx+=dx*k/d;a.vy+=dy*k/d;b.vx-=dx*k/d;b.vy-=dy*k/d}
+    }else if(d<rr){
+      const nx=dx/d,ny=dy/d,ma=a.r*a.r,mb=b.r*b.r,ov=rr-d;
+      a.x-=nx*ov*mb/(ma+mb);a.y-=ny*ov*mb/(ma+mb);b.x+=nx*ov*ma/(ma+mb);b.y+=ny*ov*ma/(ma+mb);
+      const rv=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;
+      if(rv<0){const jj=-(1.8)*rv/(1/ma+1/mb);a.vx-=jj*nx/ma;a.vy-=jj*ny/ma;b.vx+=jj*nx/mb;b.vy+=jj*ny/mb}
+    }
+  }
+  for(const f of fruits){if(f.dead||f.held)continue;
+    if(f.slow>0)f.slow-=dt;const md=dt*P.mspd*(f.slow>0?.35:1);   // monster time (fireflies slow it down): P.mspd scales how fast monsters move, keeping the same arcs
+    if(!f.boss||f.ph==='dive')f.vy-=G()*md*(f.boss?.6:1);f.vx*=.999;
+    if(!f.gd&&f.vy<0&&f.y<-VH/2+.9){f.gd=1;if(Math.random()<M.guard){const w=Math.max(1.4,f.r*3),yy=f.y-f.r-.15;pads.push({pts:[{x:f.x-w/2,y:yy},{x:f.x+w/2,y:yy}],life:1.2,max:1.2,hit:new Map()});float(f.x,yy+.8,'守护藤','#c8452a',18)}}f.x+=f.vx*md;f.y+=f.vy*md;
+    if(f.x-f.r<-vw/2){f.x=-vw/2+f.r;f.vx=Math.abs(f.vx)*.8}
+    if(f.x+f.r>vw/2){f.x=vw/2-f.r;f.vx=-Math.abs(f.vx)*.8}
+    if(f.y-f.r>VH/2+3&&f.vy>0)f.vy*=.9;
+    for(const p of pads){if(time-(p.hit.get(f.id)??-9)<.25)continue;
+      let s=null,a,b,si=-1;
+      for(let i=1;i<p.pts.length;i++){const q=segDist(f.x,f.y,p.pts[i-1].x,p.pts[i-1].y,p.pts[i].x,p.pts[i].y);if(!s||q.d<s.d){s=q;a=p.pts[i-1];b=p.pts[i];si=i-1}}
+      if(!s||s.d>f.r+.1)continue;
+      let nx=-(b.y-a.y),ny=b.x-a.x;const l=Math.hypot(nx,ny)||1;nx/=l;ny/=l;
+      if(Math.abs(ny)<.2){if((f.x-s.cx)*nx<0){nx=-nx;ny=-ny}}else if(ny<0){nx=-nx;ny=-ny}
+      const side=(f.x-s.cx)*nx+(f.y-s.cy)*ny,vn=f.vx*nx+f.vy*ny;
+      if(side<0||vn>=0)continue;if(f.boss&&f.ph==='dive'){f.ph='rise';float(f.x,f.y+f.r+.4,'挡住了！','#efe3c4',24)}
+      f.vx-=2*vn*nx;f.vy-=2*vn*ny;
+      const out=f.vx*nx+f.vy*ny,minOut=(9+Math.random()*2)*M.bounce;if(out<minOut){f.vx+=(minOut-out)*nx;f.vy+=(minOut-out)*ny}
+      if(M.aim){let g=null,gd=7;for(const o of fruits)if(o!==f&&!o.dead&&!o.held&&o.t===f.t){const d=Math.hypot(o.x-f.x,o.y-f.y);if(d<gd){gd=d;g=o}}if(g)f.vx=Math.max(-5,Math.min(5,(g.x-f.x)*1.1))}
+      f.x=s.cx+nx*(f.r+.12);f.y=s.cy+ny*(f.r+.12);p.hit.set(f.id,time);if(p.dur)hitThorn(p,si,f.boss?16:2+f.t*2);juice(f.t,s.cx,s.cy,4);SND.bounce();
+    }
+    if(f.boss){if(f.y-f.r<-VH/2&&f.vy<0)bossBreach(f)}
+    else if(f.y<-VH/2-f.r-.3&&f.vy<0)lose(f);
+  }
+  fruits=fruits.filter(f=>!f.dead);breakThorns();
+  // progress = the highest monster alive right now; losing it drops the progress back
+  {const lm=fruits.reduce((m,f)=>Math.max(m,f.t),0);if(lm<maxTier){if(maxTier>=2)float(0,VH/2-4.4,TIERS[maxTier].n+'没了 · 进度回落到 '+TIERS[lm].n,'#c8302a',20)}maxTier=lm}
+  for(const p of pads){if(p.dur)p.flash=Math.max(0,p.flash-dt);else p.life-=dt}pads=pads.filter(p=>p.life>0);
+}
+function merge(a,b){
+  const t=a.t,x=(a.x+b.x)/2,y=(a.y+b.y)/2,vx=(a.vx+b.vx)/2,vy=Math.max((a.vy+b.vy)/2,0)+3;
+  killFruit(a);killFruit(b);merges++;juice(t,x,y,10);SND.merge(t+1);
+  const nf=mkFruit(t+1,x,y,vx,vy*M.pop,true);
+  if(t+1>stage&&t+1<TIERS.length-1){stage=t+1;lvl++;pend++;pts++;SND.level(stage)}
+  float(x,y+TIERS[t+1].r+.3,'合体 '+TIERS[t+1].n,'#e0a63a',18+t);
+  if(M.mergeHeal){const h=Math.round(M.mergeHeal*(3+t)*P.heal);hp=Math.min(HPM(),hp+h);float(x,y-.6,'+'+h+' 城防','#8aa04a',16)}
+  if(t+1<TIERS.length-1&&Math.random()<M.dup){mkFruit(t,x+(Math.random()<.5?-1:1)*(TIERS[t].r+TIERS[t+1].r+.1),y,vx,vy+1,true);float(x,y+1.4,'分株','#e0a63a',18)}
+  if(pn('firefly')){const R=1.6+.6*pn('firefly'),T=pl('firefly')>=2?2.5:1.5;for(const o of fruits)if(!o.dead&&!o.boss&&Math.hypot(o.x-x,o.y-y)<R+o.r)o.slow=Math.max(o.slow||0,T)}
+  if(M.shock)for(const o of fruits)if(!o.dead&&o!==nf&&Math.hypot(o.x-x,o.y-y)<3){o.vy=Math.max(o.vy,0)+5}
+  if(t+1===TIERS.length-1)startBoss(nf);
+}
+
+// render
+
+// ---------- monster faces: drawn on the 2D layer over each 3D body ----------
+function drawFaces(now){const u=ch/VH;
+  for(const f of fruits){if(f.dead||!f.m.visible)continue;const q=toS(f.x,f.y),R=f.r*u*(f.m.scale.x||1),t=f.t,lk=Math.max(-1,Math.min(1,f.vx/6)),bl=(Math.sin(now/900+f.id*7)>.97)?.15:1;
+    ctx.save();ctx.translate(q.x-R*.08,q.y-R*.06);
+    const K='#000',B='#efe3c4';ctx.fillStyle=K;ctx.strokeStyle=K;ctx.lineJoin='round';
+    // wings on the small fliers, horns on the big ones
+    if(t<=2){const fl=Math.sin(now/70+f.id)*.5;for(const s of[-1,1]){ctx.beginPath();ctx.moveTo(s*R*.85,-R*.1);ctx.quadraticCurveTo(s*R*1.6,-R*(.9+fl),s*R*1.9,-R*(.2+fl*.6));ctx.quadraticCurveTo(s*R*1.45,-R*.05,s*R*1.5,R*.25);ctx.quadraticCurveTo(s*R*1.15,R*.05,s*R*.85,R*.25);ctx.fill()}}
+    if(t===2)for(const s of[-1,1]){ctx.beginPath();ctx.moveTo(s*R*.3,-R*.85);ctx.lineTo(s*R*.62,-R*1.45);ctx.lineTo(s*R*.75,-R*.6);ctx.fill()}
+    if(t===3||t>=5){const hl=t===7?1.9:t===6?1.6:1.25;for(const s of[-1,1]){ctx.beginPath();ctx.moveTo(s*R*.25,-R*.9);ctx.quadraticCurveTo(s*R*.55,-R*hl,s*R*(t>=6?1.05:.7),-R*(hl+.05));ctx.quadraticCurveTo(s*R*.75,-R*1.05,s*R*.7,-R*.68);ctx.fill()}
+      if(t===7){ctx.beginPath();ctx.moveTo(-R*.15,-R*.95);ctx.lineTo(0,-R*1.55);ctx.lineTo(R*.15,-R*.95);ctx.fill()}}
+    // eyes
+    const E={0:[[0,-.1,.42]],1:[[0,-.15,.36]],2:[[-.3,-.15,.22],[.3,-.15,.22]],3:[[-.36,-.12,.18],[.36,-.12,.18],[0,-.5,.16]],4:[[-.32,-.22,.2],[.32,-.22,.2]],
+      5:[[-.38,-.3,.14],[.38,-.3,.14],[-.2,0,.13],[.2,0,.13]],6:[[-.34,-.22,.17],[.34,-.22,.17]],7:[[-.42,-.25,.15],[.42,-.25,.15],[0,-.48,.17]]}[t];
+    const glow=t===7||f.boss;
+    for(const[ex,ey,er]of E){const x=ex*R,y=ey*R,r=er*R;ctx.beginPath();ctx.ellipse(x,y,r*1.15,r*bl,0,0,7);ctx.fillStyle=K;ctx.fill();
+      ctx.beginPath();ctx.ellipse(x,y,r*.9,r*.85*bl,0,0,7);ctx.fillStyle=glow?'#ff4a2a':B;ctx.fill();
+      if(bl>.5){ctx.fillStyle=K;ctx.beginPath();if(t===6||glow)ctx.ellipse(x+lk*r*.3,y,r*.18,r*.7,0,0,7);else ctx.arc(x+lk*r*.35,y+r*.1,r*.42,0,7);ctx.fill()}}
+    if(t===6||glow){ctx.fillStyle=K;for(const s of[-1,1]){ctx.beginPath();ctx.moveTo(s*R*.62,-R*.5);ctx.lineTo(s*R*.12,-R*.32);ctx.lineTo(s*R*.62,-R*.36);ctx.fill()}}
+    // mouths
+    const mw=R*(t>=4?.62:.34),my=R*(t===0?.38:.32);ctx.fillStyle=K;ctx.beginPath();
+    if(t<=1){ctx.ellipse(0,my,mw*.5,R*.1,0,0,7);ctx.fill()}
+    else{ctx.moveTo(-mw,my-R*.05);ctx.quadraticCurveTo(0,my+R*(t>=4?.45:.25),mw,my-R*.05);ctx.quadraticCurveTo(0,my+R*.08,-mw,my-R*.05);ctx.fill();
+      ctx.fillStyle=B;const n=t>=4?5:3;for(let i=0;i<n;i++){const x=-mw*.75+i*(mw*1.5/(n-1)),tw=R*.07;ctx.beginPath();ctx.moveTo(x-tw,my);ctx.lineTo(x,my+R*(t>=4?.17:.1));ctx.lineTo(x+tw,my);ctx.fill()}
+      if(t===4||t>=6)for(const s of[-1,1]){ctx.beginPath();ctx.moveTo(s*mw*.55-R*.06,my+R*.05);ctx.lineTo(s*mw*.55,my+R*.36);ctx.lineTo(s*mw*.55+R*.06,my+R*.05);ctx.fill()}}
+    if(f.slow>0){for(let i=0;i<4;i++){const an=now/300+i*Math.PI/2+f.id;ctx.globalAlpha=.6+.4*Math.sin(now/90+i);ctx.fillStyle='#ffe27a';ctx.beginPath();ctx.arc(Math.cos(an)*R*1.25,Math.sin(an)*R*1.25,3,0,7);ctx.fill()}ctx.globalAlpha=1}
+    if(f.boss&&f.flash>0){ctx.globalAlpha=f.flash/.15*.7;ctx.fillStyle=B;ctx.beginPath();ctx.arc(R*.08,R*.06,R*1.02,0,7);ctx.fill()}
+    ctx.restore()}}
+function draw2d(){
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,cw,ch);T={s:1,ox:0,oy:0};CLIP=null;
+  const now=performance.now();ctx.lineCap='round';ctx.lineJoin='round';
+  const zy=toS(0,zoneTop()).y;
+  ctx.fillStyle='#000';for(let i=0;i<3;i++){const sp=18+i*7,T=(now/1000/sp+i*.37)%1,x=-40+T*(cw+80),y=ch*(.08+.07*i)+Math.sin(now/700+i*2)*14,s=7+i*2,fl=Math.sin(now/90+i*3);
+    ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x-s,y-s*fl,x-s*2.1,y-s*.4*fl);ctx.quadraticCurveTo(x-s*1.1,y+s*.1,x,y+s*.45);ctx.quadraticCurveTo(x+s*1.1,y+s*.1,x+s*2.1,y-s*.4*fl);ctx.quadraticCurveTo(x+s,y-s*fl,x,y);ctx.fill()}
+  
+  ctx.setLineDash([6,8]);ctx.strokeStyle=charge>=.05?'rgba(200,69,42,.45)':'rgba(255,255,255,.18)';ctx.lineWidth=2;
+  ctx.beginPath();ctx.moveTo(0,zy);ctx.lineTo(cw,zy);ctx.stroke();ctx.setLineDash([]);
+  ctx.font='13px Nunito,sans-serif';ctx.textAlign='right';ctx.fillStyle='rgba(239,227,196,.6)';
+  
+  for(const p of pads){if(p.cat)continue;const sp=p.pts.map(q=>toS(q.x,q.y)),kk=i=>p.dur?Math.max(0,p.seg[Math.min(i,p.seg.length-1)]/p.max):1,
+      al=p.dur?1:Math.min(1,p.life/p.max*3)*(p.life<.6&&Math.floor(p.life*10)%2?.4:1);
+    ctx.globalAlpha=al;const path=()=>{ctx.beginPath();sp.forEach((q,i)=>i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y))};
+    ctx.lineCap='round';
+    for(let i=1;i<sp.length;i++){const k=kk(i-1),hot=p.flash>0&&p.fi===i-1,bl=k<.25&&Math.floor(now/120)%2;
+      ctx.strokeStyle=hot?'#ffffff':k>.5?'#efe3c4':k>.25?'#d9a42b':bl?'#5e1a10':'#c8302a';ctx.lineWidth=15;ctx.beginPath();ctx.moveTo(sp[i-1].x,sp[i-1].y);ctx.lineTo(sp[i].x,sp[i].y);ctx.stroke()}
+    path();ctx.strokeStyle='#000';ctx.lineWidth=10;ctx.stroke();path();ctx.strokeStyle='#5e1a10';ctx.lineWidth=3;ctx.stroke();
+    let acc=0,flip=1;ctx.fillStyle='#000';
+    for(let i=1;i<sp.length;i++){const a=sp[i-1],b=sp[i],sl=Math.hypot(b.x-a.x,b.y-a.y);acc+=sl;if(acc<16)continue;acc=0;flip=-flip;
+      const tx=(b.x-a.x)/(sl||1),ty=(b.y-a.y)/(sl||1),nx=-ty*flip,ny=tx*flip,cx=(a.x+b.x)/2,cy=(a.y+b.y)/2;
+      if((i*37%100)/100>kk(i-1)+.2)continue;ctx.beginPath();ctx.moveTo(cx-tx*5+nx*4,cy-ty*5+ny*4);ctx.lineTo(cx+nx*13+tx*3,cy+ny*13+ty*3);ctx.lineTo(cx+tx*5+nx*4,cy+ty*5+ny*4);ctx.fill();
+      if(i%3===0){ctx.fillStyle='#b3261e';ctx.beginPath();ctx.arc(cx-nx*8,cy-ny*8,3.2,0,7);ctx.fill();ctx.fillStyle='#000'}}
+    if(p.dur)for(const e of[0,1]){const q=sp[e?sp.length-1:0],o=sp[e?sp.length-2:1],w=p.pts[e?p.pts.length-1:0];
+      if(p.ends[e]==='cut'){const dx=q.x-o.x,dy=q.y-o.y,l=Math.hypot(dx,dy)||1,ux=dx/l,uy=dy/l;   // splintered stub
+        for(const[sx,len]of[[-4,13],[1,8],[5,11]]){ctx.beginPath();ctx.moveTo(q.x-uy*(sx-3),q.y+ux*(sx-3));ctx.lineTo(q.x+ux*len-uy*sx,q.y+uy*len+ux*sx);ctx.lineTo(q.x-uy*(sx+3),q.y+ux*(sx+3));ctx.closePath();ctx.fillStyle='#efe3c4';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#000';ctx.stroke()}}
+      else{const n=nearThorn(w.x,w.y,p);if(n&&n.d<.15){ctx.beginPath();ctx.arc(q.x,q.y,9,0,7);ctx.fillStyle='#000';ctx.fill();ctx.beginPath();ctx.arc(q.x,q.y,9,0,7);ctx.lineWidth=2;ctx.strokeStyle='#efe3c4';ctx.stroke();
+        ctx.beginPath();ctx.arc(q.x+2,q.y-2,3,0,7);ctx.fillStyle='#b3261e';ctx.fill()}}}}
+  ctx.globalAlpha=1;drawFaces(now);
+  const u=ch/VH;splats=splats.filter(p=>now-p.t<1400);for(const p of splats){const q=toS(p.x,p.y),a=1-(now-p.t)/1400,r=p.r*u*(1+Math.min(1,(now-p.t)/120)*.4);ctx.globalAlpha=a;ctx.fillStyle=p.c;ctx.beginPath();
+    for(let i=0;i<9;i++){const an=i/9*Math.PI*2,rr2=r*(.7+.3*Math.sin(p.k+i*2.3));i?ctx.lineTo(q.x+Math.cos(an)*rr2,q.y+Math.sin(an)*rr2):ctx.moveTo(q.x+Math.cos(an)*rr2,q.y+Math.sin(an)*rr2)}ctx.fill()}ctx.globalAlpha=1;
+  drawPets(now);
+  trails=trails.filter(s=>!s.end||now-s.end<200);
+  for(const s of trails){
+    if(s.piece&&!s.end&&s.piece.wpts.length>1){const sp=s.piece.wpts.map(q=>toS(q.x,q.y));ctx.setLineDash([10,8]);ctx.strokeStyle='#efe3c4aa';ctx.lineWidth=5;ctx.beginPath();sp.forEach((q,i)=>i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y));ctx.stroke();ctx.setLineDash([])}
+    if(s.kind==='blade'){
+      const pts=s.pts.filter(p=>now-p.t<140);if(pts.length<2)continue;
+      ctx.strokeStyle='rgba(239,227,196,.25)';ctx.lineWidth=3;ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.stroke();
+      for(const pass of[0,1])for(let i=1;i<pts.length;i++){if(!pts[i].fast)continue;const k=i/pts.length;
+        ctx.strokeStyle=pass?'#efe3c4':'#000';ctx.lineWidth=pass?1+k*7:4+k*12;
+        ctx.beginPath();ctx.moveTo(pts[i-1].x,pts[i-1].y);ctx.lineTo(pts[i].x,pts[i].y);ctx.stroke()}
+      if(!s.end){const q=pts[pts.length-1],o=pts[Math.max(0,pts.length-4)],an=Math.atan2(q.y-o.y,q.x-o.x);ctx.save();ctx.translate(q.x,q.y);ctx.rotate(an);
+        ctx.beginPath();ctx.moveTo(-6,0);ctx.quadraticCurveTo(10,-26,34,-14);ctx.quadraticCurveTo(14,-14,4,8);ctx.closePath();ctx.fillStyle='#efe3c4';ctx.fill();ctx.lineWidth=3;ctx.strokeStyle='#000';ctx.stroke();
+        ctx.fillStyle='#000';ctx.fillRect(-16,-3,16,6);ctx.restore()}
+    }else if(s.kind==='pad'&&!s.end){
+      const sp=s.wpts.map(q=>toS(q.x,q.y));if(sp.length<2)continue;
+      ctx.setLineDash([10,8]);ctx.strokeStyle='#efe3c4aa';ctx.lineWidth=5;
+      ctx.beginPath();sp.forEach((q,i)=>i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y));ctx.stroke();ctx.setLineDash([]);
+    }else if(s.kind==='empty'){
+      const pts=s.pts.slice(-12);if(pts.length<2)continue;ctx.strokeStyle='#ffffff40';ctx.lineWidth=4;
+      ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.stroke();
+    }
+  }
+  ctx.textAlign='center';
+  // floating text: a bit smaller, nudged so labels never sit on top of each other, never under the top bar
+  const placed=[],yMin=PF.safeTop()+90;
+  for(const f of [...floats].sort((a,b)=>b.life-a.life)){const p=toS(f.x,f.y),sz=f.size*.85;ctx.globalAlpha=Math.min(1,f.life*2);
+    ctx.font=F(sz);const w=ctx.measureText(f.txt).width,h=sz*FS;let x=Math.max(w/2+6,Math.min(cw-w/2-6,p.x)),y=Math.max(yMin,p.y);
+    for(let k=0;k<6;k++){const hit=placed.find(r=>Math.abs(r.x-x)<(r.w+w)/2&&Math.abs(r.y-y)<(r.h+h)/2);if(!hit)break;y=hit.y+(hit.h+h)/2+2}
+    placed.push({x,y,w,h});ctx.lineWidth=4;ctx.strokeStyle='#000000';ctx.lineJoin='round';
+    ctx.strokeText(f.txt,x,y);ctx.fillStyle=f.col;ctx.fillText(f.txt,x,y)}
+  ctx.globalAlpha=1;
+  drawUI(now);
+}
+function animate(dt){
+  for(const f of fruits){f.m.position.set(f.x,f.y,0);f.m.rotation.y+=f.spin*dt;
+    if(f.pop<1){f.pop=Math.min(1,f.pop+dt*4);const s=.6+.4*(1+2.7*Math.pow(f.pop-1,3)+1.7*Math.pow(f.pop-1,2));f.m.scale.setScalar(s)}}
+  for(const h of halves){h.vy-=G()*dt;h.x+=h.vx*dt;h.y+=h.vy*dt;h.life-=dt;h.o.position.set(h.x,h.y,0);h.o.rotation.z+=h.spin*dt;
+    if(h.life<=0||h.y<-VH/2-2){scene.remove(h.o);h.dead=1}}
+  halves=halves.filter(h=>!h.dead);
+  for(const d of drops){d.vy-=G()*.6*dt;d.x+=d.vx*dt;d.y+=d.vy*dt;d.life-=dt;d.m.position.set(d.x,d.y,1);d.m.scale.setScalar(Math.max(.1,d.life*1.6));
+    if(d.life<=0){scene.remove(d.m);d.dead=1}}
+  drops=drops.filter(d=>!d.dead);
+  for(const f of floats){f.y+=dt*1.2;f.life-=dt*.9}floats=floats.filter(f=>f.life>0);
+}
+let last=performance.now();
+function loop(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  if(state==='play'){if(slowT>0)slowT-=dt;const k=(M.slow&&hp<30?.7:1)*(slowT>0?.5:1);step(dt*k/2);step(dt*k/2);hud();if(pend>0&&state==='play')openPick(false)}
+  if(state!=='pause')animate(dt);if(state==='won')hud();
+  if(shakeT>0){shakeT-=dt;const a=shakeT/.3*.25;cam.position.set((Math.random()-.5)*a,(Math.random()-.5)*a,20)}else cam.position.set(0,0,20);
+  if(P.zone!==bgZone)drawBg();
+  draw2d();uiTex.needsUpdate=true;renderer.clear();renderer.render(scene,cam);renderer.render(hud3,hudCam);requestAnimationFrame(loop);
+}

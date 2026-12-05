@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>切合果园 原型</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=ZCOOL+QingKe+HuangYou&display=swap" rel="stylesheet">
+<style>
+/* Browser shell only. The game itself draws everything (3D fruit, HUD, menus, panels) into one canvas,
+   the same way a WeChat mini game must, so this CSS is just the phone-shaped frame around it. */
+html,body{margin:0;height:100%;background:#050405;overflow:hidden}
+body{display:grid;place-items:center}
+#app{position:relative;width:100%;max-width:480px;height:100dvh;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+@media(min-width:520px) and (min-height:600px){#app{height:min(94dvh,900px);border-radius:28px;overflow:hidden;box-shadow:0 30px 80px #000,0 0 0 3px #000,0 0 0 5px #efe3c433}}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+</style>
+</head>
+<body>
+<div id="app"><canvas id="gl" aria-label="切合果园 游戏画面"></canvas></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/pets.js"></script>
+<script src="js/platform.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/render.js"></script>
+<script src="js/game.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>
