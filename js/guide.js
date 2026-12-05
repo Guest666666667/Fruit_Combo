@@ -42,22 +42,29 @@ const GPAGES=[
     gArrow(x+w*.33,y+h*.74,x+w*.47,y+h*.74,'#e0a63a');
     const cx=x+w*.68,cy=y+h*.72,p=(now%1400)/1400;ctx.save();ctx.translate(cx,cy);ctx.rotate(p*.8);ctx.beginPath();for(let i=0;i<16;i++){const an=i*Math.PI/8,rk=i%2?R*.75:R*1.4;ctx.lineTo(Math.cos(an)*rk,Math.sin(an)*rk)}ctx.closePath();ctx.fillStyle='#b3261e';ctx.fill();ctx.lineWidth=3;ctx.strokeStyle='#000';ctx.stroke();ctx.restore();
     gPut(gMon(1,R*1.1),cx,cy-b,.8,.04)}},
-  {title:'斩杀 · 荆棘',cap:'划怪斩杀，荆棘自己长',art(x,y,w,h,now){const R=Math.min(w,h)/12,k=(now%1600)/1600;
-    const m=gMon(2,R);ctx.save();ctx.beginPath();ctx.rect(x,y,w,h*.5);ctx.clip();
-    const sp=Math.min(1,k*2.2)*10;ctx.save();ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+w,y);ctx.lineTo(x+w,y+h*.2);ctx.lineTo(x,y+h*.38);ctx.closePath();ctx.clip();gPut(m,x+w*.42-sp,y+h*.26-sp,1,-.1);ctx.restore();
-    ctx.save();ctx.beginPath();ctx.moveTo(x,y+h*.38);ctx.lineTo(x+w,y+h*.2);ctx.lineTo(x+w,y+h);ctx.lineTo(x,y+h);ctx.closePath();ctx.clip();gPut(m,x+w*.42+sp,y+h*.26+sp,1,.1);ctx.restore();ctx.restore();
-    gSlash(x+w*.08,y+h*.4,x+w*.88,y+h*.16,14);gFinger(x+w*.88,y+h*.2,1.1,-.35);
-    gWall(x+w*.04,y+h*.62,w*.92,h*.1);
-    const vy=y+h*.86,xe=x+w*.1+w*.78*Math.min(1,k*1.4);ctx.beginPath();for(let xx=x+w*.1;xx<=xe;xx+=4)ctx.lineTo(xx,vy+Math.sin((xx-x)/18)*6);ctx.lineWidth=9;ctx.strokeStyle='#000';ctx.stroke();ctx.lineWidth=4;ctx.strokeStyle='#efe3c4';ctx.stroke();
-    ctx.fillStyle='#000';for(let xx=x+w*.14;xx<xe;xx+=18){const yy=vy+Math.sin((xx-x)/18)*6,s=(xx/18|0)%2?-1:1;ctx.beginPath();ctx.moveTo(xx-4,yy);ctx.lineTo(xx,yy+s*12);ctx.lineTo(xx+4,yy);ctx.fill()}
-    // no finger: the vine grows by itself, a 荆魂 ember burning at its tip
-    {const yy=vy+Math.sin((xe-x)/18)*6,fl=4+Math.abs(Math.sin(now/90))*3;ctx.beginPath();ctx.moveTo(xe,yy-fl*2.6);ctx.quadraticCurveTo(xe+fl*1.4,yy-fl*.3,xe,yy+fl*.8);ctx.quadraticCurveTo(xe-fl*1.4,yy-fl*.3,xe,yy-fl*2.6);ctx.fillStyle='#e0832a';ctx.fill();ctx.lineWidth=2.5;ctx.strokeStyle='#000';ctx.stroke()}}},
-  {title:'伙伴 · 祝福',cap:'每阶段选伙伴、点祝福',art(x,y,w,h,now){const s=Math.min(w,h)/10,b=Math.sin(now/350)*3;
-    gWall(x+w*.04,y+h*.74,w*.92,h*.1);gPut(gPet('cat',s),x+w*.22,y+h*.58+b,.8,-.05);gPut(gPet('frog',s*.9),x+w*.5,y+h*.62-b,.7,.08);gPut(gPet('bird',s*.8),x+w*.3,y+h*.22+b,.6,-.15);
-    const cx=x+w*.74,cy=y+h*.36;ctx.save();ctx.strokeStyle='#e0a63a';ctx.lineWidth=4;ctx.beginPath();for(let i=0;i<=40;i++){const a=i/40*Math.PI*1.6-Math.PI/2,r=8+i*1.4;ctx.lineTo(cx+Math.cos(a)*r,cy+Math.sin(a)*r)}ctx.stroke();ctx.restore();
-    ctx.save();ctx.translate(cx,cy);ctx.scale(.6,.6);moonSeal(now);ctx.restore();
-    [[.25,0,'on'],[.55,1,'on'],[.85,2,'can']].forEach(([t,ai,st])=>{const a=t*Math.PI*1.6-Math.PI/2,D=st==='on'?26:22+Math.abs(Math.sin(now/300))*3;ctx.drawImage(sigil(ai,ARMS[ai].col,st),cx+Math.cos(a)*(8+t*56)-D/2,cy+Math.sin(a)*(8+t*56)-D/2,D,D)});
-    gArrow(x+w*.6,y+h*.6,x+w*.66,y+h*.5,'#e0a63a')}},
+  {title:'斩杀 · 升级',cap:'击杀升级，选伙伴和祝福',art(x,y,w,h,now){const R=Math.min(w,h)/12,k=(now%1800)/1800,b=Math.sin(now/350)*2;
+    // a monster split by the blade
+    const m=gMon(2,R);ctx.save();ctx.beginPath();ctx.rect(x,y,w,h*.52);ctx.clip();
+    const sp=Math.min(1,k*2.2)*10;ctx.save();ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+w,y);ctx.lineTo(x+w,y+h*.16);ctx.lineTo(x,y+h*.34);ctx.closePath();ctx.clip();gPut(m,x+w*.3-sp,y+h*.24-sp,1,-.1);ctx.restore();
+    ctx.save();ctx.beginPath();ctx.moveTo(x,y+h*.34);ctx.lineTo(x+w,y+h*.16);ctx.lineTo(x+w,y+h);ctx.lineTo(x,y+h);ctx.closePath();ctx.clip();gPut(m,x+w*.3+sp,y+h*.24+sp,1,.1);ctx.restore();ctx.restore();
+    gSlash(x+w*.04,y+h*.36,x+w*.6,y+h*.14,12);
+    // experience flows into a bar; it fills and reads Lv+1
+    const bx=x+w*.08,by=y+h*.6,bw=w*.5,f=Math.min(1,k*1.5);ctx.fillStyle='#000';ctx.fillRect(bx-3,by-3,bw+6,14);ctx.fillStyle='#2b2410';ctx.fillRect(bx,by,bw,8);ctx.fillStyle='#e8c547';ctx.fillRect(bx,by,bw*f,8);
+    for(let i=0;i<3;i++){const t=(k*1.5+i*.25)%1;if(t<1){ctx.fillStyle='#e8c547';ctx.beginPath();ctx.arc(x+w*.3+(bx+bw*f-x-w*.3)*t,y+h*.3+(by-y-h*.3)*t,3,0,7);ctx.fill()}}
+    if(f>=1)txt('Lv+1',bx+bw/2,by+22,14,'#e8c547','center',3,'B');
+    // the reward: a companion and a blessing seal
+    gArrow(x+w*.6,y+h*.64,x+w*.7,y+h*.56,'#e0a63a');gPut(gPet('cat',R*1.1),x+w*.8,y+h*.42+b,.72,-.05);
+    {const D=R*3.4;ctx.drawImage(sigil(0,ARMS[0].col,'on'),x+w*.82-D/2,y+h*.78-D/2-b,D,D)}}},
+  {title:'荆棘 · 自生',cap:'荆棘自己长，帮你挡怪',art(x,y,w,h,now){const R=Math.min(w,h)/12,k=(now%2000)/2000;
+    gWall(x+w*.04,y+h*.42,w*.92,h*.1);
+    // a vine grows by itself under the wall, a 荆魂 ember at its tip
+    const vy=y+h*.8,xe=x+w*.1+w*.8*Math.min(1,k*1.6);ctx.beginPath();for(let xx=x+w*.1;xx<=xe;xx+=4)ctx.lineTo(xx,vy+Math.sin((xx-x)/18)*6);ctx.lineWidth=10;ctx.strokeStyle='#000';ctx.stroke();ctx.lineWidth=6;ctx.strokeStyle='#3e5226';ctx.stroke();
+    for(let xx=x+w*.14;xx<xe;xx+=16){const yy=vy+Math.sin((xx-x)/18)*6,s=(xx/16|0)%2?-1:1;ctx.beginPath();ctx.moveTo(xx-4,yy);ctx.lineTo(xx+2,yy+s*11);ctx.lineTo(xx+4,yy);ctx.closePath();ctx.fillStyle='#cdbf9e';ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle='#000';ctx.stroke()}
+    {const yy=vy+Math.sin((xe-x)/18)*6,fl=4+Math.abs(Math.sin(now/90))*3;ctx.beginPath();ctx.moveTo(xe,yy-fl*2.6);ctx.quadraticCurveTo(xe+fl*1.4,yy-fl*.3,xe,yy+fl*.8);ctx.quadraticCurveTo(xe-fl*1.4,yy-fl*.3,xe,yy-fl*2.6);ctx.fillStyle='#e0832a';ctx.fill();ctx.lineWidth=2.5;ctx.strokeStyle='#000';ctx.stroke()}
+    // a monster falls onto the thorns and bounces back up
+    const mx=x+w*.5,ph=k<.55?k/.55:1-(k-.55)/.45,my=y+h*.1+(vy-R*1.6-y-h*.1)*(k<.55?ph*ph:ph);gPut(gMon(1,R),mx,my,1,k<.55?0:.3);
+    if(k>.5&&k<.75){const e=(k-.5)/.25;ctx.save();ctx.globalAlpha=1-e;ctx.translate(mx,vy-R*.4);ctx.beginPath();for(let i=0;i<14;i++){const an=i*Math.PI/7,rk=i%2?R*.5:R*(1+e);ctx.lineTo(Math.cos(an)*rk,Math.sin(an)*rk*.6)}ctx.closePath();ctx.fillStyle='#efe3c4';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#000';ctx.stroke();ctx.restore()}
+    if(k>.55)gArrow(mx+R*1.4,my+R*1.2,mx+R*1.4,my-R*.6,'#efe3c4')}},
   {title:'斩杀 · 胜利',cap:'斩杀夜魇王，赢下这一夜',art(x,y,w,h,now){const R=Math.min(w,h)/12,b=Math.sin(now/380)*3,p=(now%1800)/1800;
     gPut(gKing(R*1.2),x+w*.5,y+h*.52+b,1.55,-.04);
     if(p>.25){const e=Math.min(1,(p-.25)/.12);gSlash(x+w*.1,y+h*.18,x+w*.1+w*.8*e,y+h*.18+h*.66*e,16);
