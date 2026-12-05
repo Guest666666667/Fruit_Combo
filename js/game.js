@@ -182,7 +182,9 @@ function mendPlant(i){let wp=null,wi=-1,wk=.75;for(const p of pads){if(p.plant!=
 function growNow(n){const k=thornPlants(),E=growEvery();for(let j=0;j<n;j++){const i=Math.random()*k|0,t=tipsOf(i);if(!(t.length&&tipStep(t[Math.random()*t.length|0],E)))mendPlant(i)}}   // instant: finish a shoot at once
 function growThorns(dt){const n=thornPlants(),E=growEvery();
   for(let i=0;i<n;i++){if(!pads.some(p=>p.plant===i&&!p.par&&p.root&&p.life>0))mkBranch(i,[{x:plantX(i),y:thornLo()}],null,0,(Math.random()-.5)*.4);
-    let any=false;for(const p of tipsOf(i))if(tipStep(p,dt))any=true;
+    // per-tip speed falls as the plant has more growing tips (jinhao): speed = tips^log2(P.tipDecay), so 1 tip = 1, 2 tips = .8 each, 4 = .64, 8 = .51 (tipDecay .8)
+    const tips=tipsOf(i),sp=Math.pow(Math.max(1,tips.length),Math.log2(Math.max(.05,P.tipDecay)));
+    let any=false;for(const p of tips)if(tipStep(p,dt*sp))any=true;
     if(any)growT[i]=E;else{growT[i]=(growT[i]??E)-dt;if(growT[i]<=0){growT[i]+=E;mendPlant(i)}}}}   // nothing growing: mend one worn segment per growEvery
 function grown(q){juice(0,q.x,q.y,2)}
 function hitThorn(p,i,c){if(i<0||!p.dur||i>=p.seg.length)return;p.seg[i]-=c;p.flash=.12;p.fi=i;if(p.seg[i]<=0&&!p.brk)p.brk=i+1}

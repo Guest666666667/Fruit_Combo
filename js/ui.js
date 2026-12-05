@@ -370,6 +370,7 @@ function drawTune(now){
   CLIP=null;const contentH=y+scrollY-by;
 scrollY=Math.max(0,Math.min(scrollY,contentH-bh));scrollHint(bx,by,bw,bh,contentH);ctx.restore();
   if(tab!=='bless')button('resetP',16,ch-70,(cw-44)/2,56,tab==='num'?'恢复默认':'清空伙伴',{...BTN.ghost,size:16,on:()=>{if(tab==='num')Object.assign(P,DEF);else{clearPets();hp=Math.min(hp,HPM());charge=Math.min(charge,CAP())}}});
+  else button('maxB',16,ch-70,(cw-44)/2,56,'满级',{...BTN.ghost,size:16,on:()=>{for(let n=0;n<7;n++){const av=CARDS.map(c=>c.id).filter(id=>!lit.has(id)&&canLight(id));if(!av.length)break;const id=av[Math.random()*av.length|0];lightNode(id,true);litFx[id]=performance.now()}hp=Math.min(hp,HPM())}});   // tune → blessings: light 7 random open nodes for free (jinhao)
   button('closeP',28+(cw-44)/2,ch-70,(cw-44)/2,56,'关闭',{...BTN.ghost,size:18,on:closeOv});
 }
 function drawUI(now){
