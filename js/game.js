@@ -153,40 +153,49 @@ let growT=[],growBank=0;
 function mkBranch(plant,pts,par,pi,lean){const L=segLife(),p={pts,seg:pts.slice(1).map(()=>L),max:L,ends:[par?'fork':'root','open'],dur:1,life:1,hit:new Map(),flash:0,fi:-1,
   plant,root:true,grow:true,par,pi,lean,h:Math.PI/2-lean,ph:Math.random()*6,n:0,fk:3+(Math.random()*3|0)};pads.push(p);return p}
 const tipsOf=i=>pads.filter(p=>p.plant===i&&p.root&&p.grow&&p.life>0);
-function crowded(b,p){for(const o of pads){if(!o.dur||o.life<=0||o.pts.length<2)continue;
+// only LIVING wood (still on a root) crowds a tip: cut-off dead wood never blocks or stalls the living plant (jinhao)
+function crowded(b,p){for(const o of pads){if(!o.dur||o.life<=0||o.pts.length<2||o.root===false)continue;
   for(let i=1;i<o.pts.length;i++){if(o===p&&i>=o.pts.length-2)continue;if(o===p.par&&p.n<3&&Math.abs(i-1-p.pi)<=2)continue;
     if(segDist(b.x,b.y,o.pts[i-1].x,o.pts[i-1].y,o.pts[i].x,o.pts[i].y).d<.3)return true}}return false}
-function growTip(p){const a=p.pts[p.pts.length-1],hi=thornHi(),top=a.y>hi-1.1;
+// Growth is continuous (jinhao): a tip picks where its next segment goes, then the shoot stretches toward it in real time.
+// The unfinished shoot (p.gp=1: the last segment, durability 1) already blocks monsters, but the first touch snaps it; the tip then regrows from there.
+// p.tgt = where the shoot is heading, p.g = 0..1 progress. A tip boxed in by living wood waits (p.stall) and tries again.
+function startSeg(p){const a=p.pts[p.pts.length-1],hi=thornHi(),top=a.y>hi-1.1;
+  if(Math.abs(a.x)>vw/2-.3||p.pts.length>40){p.grow=false;return false}
   const tgt=top?(p.lean>=0?.1:Math.PI-.1):Math.PI/2-p.lean;   // up and a little outward; sideways once it reaches the top
   p.h+=(tgt-p.h)*.3+(Math.random()-.5)*.5;
-  const an=p.h+Math.sin(p.n*1.3+p.ph)*.45;   // the twist
-  const b={x:a.x+Math.cos(an)*SEGLEN,y:Math.max(thornLo(),Math.min(hi,a.y+Math.sin(an)*SEGLEN))};
-  if(Math.abs(b.x)>vw/2-.25||p.pts.length>40||crowded(b,p)){p.grow=false;return false}
-  p.pts.push(b);p.seg.push(segLife());p.n++;grown(b);
-  if(--p.fk<=0){p.fk=3+(Math.random()*3|0);if(tipsOf(p.plant).length<tipCap())fork(p)}
-  return true}
+  for(const off of[0,.6,-.6,1.2,-1.2]){const an=p.h+off+Math.sin(p.n*1.3+p.ph)*.45;   // the twist
+    const b={x:a.x+Math.cos(an)*SEGLEN,y:Math.max(thornLo(),Math.min(hi,a.y+Math.sin(an)*SEGLEN))};
+    if(Math.abs(b.x)>vw/2-.25||crowded(b,p))continue;
+    p.h+=off*.5;p.tgt=b;p.g=0;p.gp=1;p.pts.push({x:a.x,y:a.y});p.seg.push(1);return true}
+  p.stall=time+2;return false}
+function finishSeg(p){const q=p.pts[p.pts.length-1];q.x=p.tgt.x;q.y=p.tgt.y;p.seg[p.seg.length-1]=segLife();p.gp=0;p.n++;grown(q);
+  if(--p.fk<=0){p.fk=3+(Math.random()*3|0);if(tipsOf(p.plant).length<tipCap())fork(p)}}
+function tipStep(p,dt){if(!p.gp){if(p.stall>time||!startSeg(p))return false}
+  p.g+=dt/growEvery();const a=p.pts[p.pts.length-2],q=p.pts[p.pts.length-1],k=Math.min(1,p.g);q.x=a.x+(p.tgt.x-a.x)*k;q.y=a.y+(p.tgt.y-a.y)*k;
+  if(p.g>=1)finishSeg(p);return true}
 function fork(p){const s=Math.random()<.5?-1:1,a=p.pts[p.pts.length-1];
   const cl=Math.max(-1.25,Math.min(1.25,p.lean+s*(.6+Math.random()*.35)));p.lean=Math.max(-1.25,Math.min(1.25,p.lean-s*.3));
   mkBranch(p.plant,[{x:a.x,y:a.y}],p,p.pts.length-1,cl)}
-function mendPlant(i){let wp=null,wi=-1,wk=.75;for(const p of pads){if(p.plant!==i||!p.root||!p.dur||p.life<=0)continue;p.seg.forEach((v,j)=>{const k=v/p.max;if(v>0&&k<wk){wk=k;wp=p;wi=j}})}
+function mendPlant(i){let wp=null,wi=-1,wk=.75;for(const p of pads){if(p.plant!==i||!p.root||!p.dur||p.life<=0)continue;p.seg.forEach((v,j)=>{if(p.gp&&j===p.seg.length-1)return;const k=v/p.max;if(v>0&&k<wk){wk=k;wp=p;wi=j}})}
   if(wp)wp.seg[wi]=Math.min(wp.max,wp.seg[wi]+wp.max*.5)}
-function growPlant(i){let any=false;for(const p of tipsOf(i))if(growTip(p))any=true;if(!any)mendPlant(i)}   // nothing left to grow: mend instead
-function growNow(n){const k=thornPlants();for(let j=0;j<n;j++){const i=Math.random()*k|0,t=tipsOf(i);if(!(t.length&&growTip(t[Math.random()*t.length|0])))mendPlant(i)}}
+function growNow(n){const k=thornPlants(),E=growEvery();for(let j=0;j<n;j++){const i=Math.random()*k|0,t=tipsOf(i);if(!(t.length&&tipStep(t[Math.random()*t.length|0],E)))mendPlant(i)}}   // instant: finish a shoot at once
 function growThorns(dt){const n=thornPlants(),E=growEvery();
   for(let i=0;i<n;i++){if(!pads.some(p=>p.plant===i&&!p.par&&p.root&&p.life>0))mkBranch(i,[{x:plantX(i),y:thornLo()}],null,0,(Math.random()-.5)*.4);
-    if(growT[i]==null)growT[i]=E*.35*i;growT[i]-=dt;if(growT[i]<=0){growT[i]+=E;growPlant(i)}}}
+    let any=false;for(const p of tipsOf(i))if(tipStep(p,dt))any=true;
+    if(any)growT[i]=E;else{growT[i]=(growT[i]??E)-dt;if(growT[i]<=0){growT[i]+=E;mendPlant(i)}}}}   // nothing growing: mend one worn segment per growEvery
 function grown(q){juice(0,q.x,q.y,2)}
 function hitThorn(p,i,c){if(i<0||!p.dur||i>=p.seg.length)return;p.seg[i]-=c;p.flash=.12;p.fi=i;if(p.seg[i]<=0&&!p.brk)p.brk=i+1}
 function smashThorns(x,y,R){for(const p of pads){if(!p.dur||p.life<=0)continue;for(let i=1;i<p.pts.length;i++){const a=p.pts[i-1],b=p.pts[i];if(Math.hypot((a.x+b.x)/2-x,(a.y+b.y)/2-y)<R)p.seg[i-1]=0}
   const bi=p.seg.findIndex(v=>v<=0);if(bi>=0&&!p.brk)p.brk=bi+1}}   // the boss dive: a whole chunk goes at once
-function detach(p){p.root=false;p.grow=false;for(const c of pads)if(c.par===p)detach(c)}
-function snapAt(p,i){const a=p.pts[i],b=p.pts[i+1];p.brk=0;if(!b)return;
-  splat((a.x+b.x)/2,(a.y+b.y)/2,0,Math.atan2(b.y-a.y,b.x-a.x)+Math.PI/2);SND.lose(false);
+function detach(p){p.root=false;p.grow=false;p.gp=0;for(const c of pads)if(c.par===p)detach(c)}
+function snapAt(p,i){const a=p.pts[i],b=p.pts[i+1];p.brk=0;if(!b)return;const shoot=p.gp&&i===p.seg.length-1;
+  splat((a.x+b.x)/2,(a.y+b.y)/2,0,Math.atan2(b.y-a.y,b.x-a.x)+Math.PI/2);if(!shoot)SND.lose(false);   // a snapped young shoot is a small loss: no alarm
   const rp=p.pts.slice(i+1),rs=p.seg.slice(i+1),kids=pads.filter(c=>c.par===p&&c.pi>i);
-  p.pts=p.pts.slice(0,i+1);p.seg=p.seg.slice(0,i);
+  p.pts=p.pts.slice(0,i+1);p.seg=p.seg.slice(0,i);p.gp=0;p.g=0;
   let q=null;if(rp.length>=2){q={pts:rp,seg:rs,max:p.max,ends:['cut',p.ends[1]==='open'?'tip':p.ends[1]],dur:1,life:1,hit:new Map(),flash:0,fi:-1,plant:p.plant,root:false,grow:false,par:null,pi:0,lean:p.lean,h:p.h,ph:p.ph,n:0,fk:9};pads.push(q)}
   for(const c of kids){c.par=q;c.pi-=i+1;detach(c)}
-  if(p.root){p.grow=true;p.ends[1]='open';p.n=0;p.fk=2+(Math.random()*3|0);p.h=Math.PI/2-p.lean+(Math.random()-.5)*1.4}   // still on the root: regrow from the break, any direction
+  if(p.root){p.grow=true;p.stall=0;p.ends[1]='open';p.n=0;p.fk=2+(Math.random()*3|0);p.h=Math.PI/2-p.lean+(Math.random()-.5)*1.4}   // still on the root: regrow from the break, any direction
   else{p.ends[1]='cut';if(p.pts.length<2)p.life=0}
   for(const o of[p,q])if(o&&o.life>0){const bi=o.seg.findIndex(v=>v<=0);if(bi>=0)o.brk=bi+1}}
 function breakThorns(){for(let n=0;n<40;n++){const L=pads.filter(p=>p.brk&&p.life>0);if(!L.length)break;for(const p of L)snapAt(p,p.brk-1)}}
