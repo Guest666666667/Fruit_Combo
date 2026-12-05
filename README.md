@@ -21,4 +21,8 @@ python -m http.server 8000
 - `js/audio.js` 音效
 - `js/render.js` 3D 渲染
 - `js/game.js` 核心玩法
+- `js/fx.js` 屏幕特效
+- `js/boss.js` 夜魇王（Boss）美术与动画
+- `js/minions.js` 小怪美术
 - `js/ui.js` 界面与交互
+- `js/guide.js` 首页与玩法说明卡片

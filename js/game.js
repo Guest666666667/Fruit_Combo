@@ -4,6 +4,8 @@
 let state='menu',fruits=[],halves=[],drops=[],pads=[],floats=[],trails=[],queue=[];
 let hp=HPMAX,best=0,charge=4,time=0,spawnT=.6,maxTier=0,peak=0,stroke=null,uid=0,merges=0,cuts=0;
 best=+PF.get('fc-best-time')||0;
+let hitStop=0,hurtT=0,endT=0,endWin=false,bestCombo=0,tut=+PF.get('fc-tut')||0;   // tut bits: 1 = has cut, 2 = has grown a thorn
+const stopFor=s=>{hitStop=Math.min(.12,Math.max(hitStop,s))};
 const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 
 function mkFruit(t,x,y,vx,vy,pop){
@@ -45,29 +47,33 @@ function clearAll(){
   fruits=[];halves=[];drops=[];pads=[];floats=[];trails=[];queue=[];stroke=null;pets=[];webs=[];nuts=[];
 }
 function start(){boss=null;
-  clearAll();M={...M0};lit=new Set();pts=0;meteorT=20;slowT=0;PN={};PL={};lvl=1;pend=0;stage=0;hp=HPMAX;charge=0;time=0;spawnT=.6;maxTier=0;peak=0;merges=0;cuts=0;hudKey='';
+  clearAll();M={...M0};lit=new Set();pts=0;meteorT=20;slowT=0;PN={};PL={};lvl=1;pend=0;stage=0;hp=HPMAX;charge=0;time=0;spawnT=1.4;hitStop=0;hurtT=0;endT=0;bestCombo=0;maxTier=0;peak=0;merges=0;cuts=0;hudKey='';
   ov=null;over=null;SND.level(0);state='play';   // no free companion or blessing at the start: both come only from reaching new stages
 }
+function endRun(win){if(state!=='play')return;state='won';endWin=win;endT=win?1.5:1.7;shakeT=.6;hitStop=0;if(!win)hurtT=1}
 function gameOver(win){SND.over(win);
   state='over';const rec=win&&(!best||time<best);if(rec){best=time;PF.set('fc-best-time',best)}
-  over={win,rec,time,t:performance.now(),info:`斩杀 ${cuts} 只 · 合体 ${merges} 次 · 最高 ${TIERS[peak].n}`+(ownedText()?'\n'+ownedText():'')};
+  over={win,rec,time,t:performance.now(),info:`斩杀 ${cuts} · 连斩 ${bestCombo} · 最高 ${TIERS[peak].n}`+(ownedText()?'\n'+ownedText():'')};
 }
 function spawnWave(){
   // three of a kind make the next tier, so monsters arrive in small same-tier groups from one side
-  const groups=1+Math.floor(Math.random()*Math.min(3,1+time/40)),top=Math.min(6,P.top+M.top,2+Math.floor(time/20)+M.top);
-  let d=0;for(let g=0;g<groups;g++){const t=Math.max(M.noBlue?1:0,Math.floor(Math.pow(Math.random(),Math.max(.7,1.3-.2*M.top))*(top+1)));
-    let n=Math.random()<.45?2:Math.random()<.5?3:1;if(n<3&&Math.random()<M.twin)n++;const side=Math.random()<.5?-1:1;for(let i=0;i<n;i++){queue.push({d,t,side});d+=.28}d+=.4}
+  const t0=M.noBlue?2:0;
+  if(time<16){const side=Math.random()<.5?-1:1;for(let i=0;i<3;i++)queue.push({d:i*.45,t:t0,side});return}   // opening: one slow trio at a time
+  if(time<40){const side=Math.random()<.5?-1:1,t=t0+(Math.random()<.3?1:0);for(let i=0;i<3;i++)queue.push({d:i*.35,t,side});return}
+  const groups=1+Math.floor(Math.random()*Math.min(3,1+(time-40)/40)),top=Math.min(6,P.top+M.top,2+Math.floor((time-40)/20)+M.top);
+  let d=0;for(let g=0;g<groups;g++){const t=Math.max(t0,Math.floor(Math.pow(Math.random(),Math.max(.7,1.3-.2*M.top))*(top+1)));
+    let n=Math.random()<.45?2:Math.random()<.5?3:1;const side=Math.random()<.5?-1:1;for(let i=0;i<n;i++){queue.push({d,t,side});d+=.28}d+=.4}
 }
 function launch(t,sd){
   const r=TIERS[t].r,side=sd||(Math.random()<.5?-1:1),x=side*(vw/2-r-.05),y=VH*(.04+Math.random()*.36);
   const vx=-side*(2.4+Math.random()*3.2),vy=1+Math.random()*3.5;
-  mkFruit(t,x,y,vx,vy);
+  mkFruit(t,x,y,vx,vy).nj=time+1.1;   // just-launched monsters can't swallow yet, so a group doesn't merge the instant it appears
 }
 function lose(f){SND.lose(f.t>=maxTier);
   const cost=Math.round(DMG[f.t]*P.dmg*Math.max(.2,M.dmg));hp=Math.max(0,hp-cost);
   float(f.x,-VH/2+1.2,f.t>=3?TIERS[f.t].n+'冲破防线 -'+cost:'-'+cost,'#c8302a',20+f.t*2);killFruit(f);
-  if(f.t>=maxTier)shakeT=.3;
-  if(hp<=0){if(M.revive===1){M.revive=2;hp=40;float(0,0,'月光庇护：复活','#e0a63a',28)}else gameOver(false)}
+  if(f.t>=maxTier)shakeT=.3;hurtT=Math.max(hurtT,.25+cost/60);
+  if(hp<=0){if(M.revive===1){M.revive=2;hp=HPM();float(0,0,'月光庇护：复活','#e0a63a',28)}else endRun(false)}
 }
 
 // slicing / paddles
@@ -81,14 +87,17 @@ function splat(x,y,t,ang){const n=4+t;for(let i=0;i<n;i++){const a=ang+(Math.ran
   if(splats.length>90)splats.splice(0,splats.length-90)}
 function slice(f,a,b,chain){const st=stroke||{combo:0};
   const ang=Math.atan2(b.y-a.y,b.x-a.x),nx=-Math.sin(ang),ny=Math.cos(ang);
-  killFruit(f);cuts++;SND.cut(f.t);splat(f.x,f.y,f.t,ang);
-  mkHalf(f.t,f.x,f.y,f.vx+nx*2.2,f.vy+ny*2.2,ang);mkHalf(f.t,f.x,f.y,f.vx-nx*2.2,f.vy-ny*2.2,ang+Math.PI);
+  killFruit(f);cuts++;SND.cut(f.t);splat(f.x,f.y,f.t,ang);stopFor(.025+.01*f.t);if(!(tut&1)){tut|=1;PF.set('fc-tut',tut)}
+  const bx=Math.cos(ang)*2.5,by=Math.sin(ang)*2.5;   // halves carry the blade's momentum
+  mkHalf(f.t,f.x,f.y,f.vx*.4+nx*2.6+bx,f.vy*.4+ny*2.6+by,ang);mkHalf(f.t,f.x,f.y,f.vx*.4-nx*2.6+bx,f.vy*.4-ny*2.6+by,ang+Math.PI);if(f.t>=4)shakeT=Math.max(shakeT,.12);
   juice(f.t,f.x,f.y,8+f.t*2);
   // killing heals nothing by itself; only the 斩 ring's 饮血 gives a little back on combos
-  st.combo++;const th=M.combo?2:3,isCombo=st.combo>=th,mult=isCombo?(M.combo?2:1.5):1;
-  charge=Math.min(CAP(),charge+(P.cutCharge+M.cutCharge)*mult);
-  if(M.leech&&isCombo){const before=hp;hp=Math.min(HPM(),hp+1*P.heal);if(hp>before)float(f.x,f.y+f.r,'+1 城防','#8fb04a',18)}
-  if(M.slowCut&&st.combo===4){slowT=1.5;float(f.x,f.y+1.6,'月光刃','#efe3c4',22)}
+  st.combo++;bestCombo=Math.max(bestCombo,st.combo);if(st.combo>=3)stopFor(.05);const th=M.combo?2:3,isCombo=st.combo>=th,mult=isCombo?(M.combo?2:1.5):1;
+  charge=Math.min(CAP(),charge+(P.cutCharge+M.cutCharge)*M.cutMul*mult);
+  if(M.leech&&st.combo>=2){const before=hp;hp=Math.min(HPM(),hp+1*P.heal);if(hp>before)float(f.x,f.y+f.r,'+1 城防','#8fb04a',18)}
+  if(M.steady&&f.t>=3){const h=Math.round((f.t-2)*P.heal),before=hp;hp=Math.min(HPM(),hp+h);if(hp>before)float(f.x,f.y+f.r+.4,'+'+Math.round(hp-before)+' 城防','#8fb04a',18)}   // 沉着应对: stage 4+ kills heal (stage - 3)
+  if(M.flow&&Math.random()<M.flow&&petReset())float(f.x,f.y+f.r+1.2,'顺势','#d8382c',18);
+  if(M.slowCut&&st.combo===3){slowT=1.5;float(f.x,f.y+1.6,'月光刃','#efe3c4',22)}
   if(isCombo)float(f.x,f.y+f.r+.9,'连斩 ×'+st.combo,'#7ff3ff',24);
   if(!chain&&M.cleave&&Math.random()<M.cleave){let o=null,od=2.2;for(const q of fruits){if(q.dead||q.held||q.boss||q.t>f.t)continue;const dd=Math.hypot(q.x-f.x,q.y-f.y);if(dd<od){od=dd;o=q}}
     if(o){float(o.x,o.y+o.r+.4,'溅血','#d8382c',18);slice(o,{x:f.x,y:f.y},{x:o.x,y:o.y},true)}}
@@ -118,8 +127,11 @@ function addPiecePt(w){const pc=stroke.piece,q=clampZ(w),l=pc.wpts[pc.wpts.lengt
   charge-=cost;pc.spent+=cost;pc.wpts.push(q);pc.len+=d}
 function finishPiece(){const pc=stroke&&stroke.piece;if(!pc)return;stroke.piece=null;let pts=pc.wpts;
   if(pc.len<PADMIN*.6){charge+=pc.spent;const need=PADMIN*thornCost();if(charge<need)return;charge-=need;const c=pts[pts.length-1];pts=[{x:c.x-PADMIN/2,y:c.y},{x:c.x+PADMIN/2,y:c.y}]}
+  pts=smoothLine(pts);
   for(const e of[0,pts.length-1]){const n=nearThorn(pts[e].x,pts[e].y);if(n&&n.d<SNAP)pts[e]={x:n.x,y:n.y}}   // ends snap onto nearby thorns so the vines join up
-  mkThorn(resample(pts));SND.net()}   // thorns stay until their segments are worn through
+  mkThorn(resample(pts));SND.net();if(!(tut&2)){tut|=2;PF.set('fc-tut',tut)}}
+// Chaikin smoothing (2 passes, ends kept) turns a shaky finger line into a clean vine
+function smoothLine(p){for(let k=0;k<2&&p.length>2;k++){const o=[p[0]];for(let i=0;i<p.length-1;i++){const a=p[i],b=p[i+1];o.push({x:a.x*.75+b.x*.25,y:a.y*.75+b.y*.25},{x:a.x*.25+b.x*.75,y:a.y*.25+b.y*.75})}o.push(p[p.length-1]);p=o}return p}   // thorns stay until their segments are worn through
 function beginStroke(p){p.t=performance.now();
   const w=toW(p.x,p.y);
   stroke={pts:[p],w0:w,wl:w,kind:'blade',combo:0,piece:null,lt:p.t};trails.push(stroke);
@@ -133,105 +145,138 @@ function moveStroke(p){if(!stroke||state!=='play')return;p.t=performance.now();s
   const inZ=wp.y<=zoneTop();
   if(stroke.piece){if(inZ)addPiecePt(wp);else{addPiecePt(wp);finishPiece()}}else if(inZ)startPiece(wp);
 }
-function checkCut(a,b){for(const f of fruits)if(!f.dead&&segDist(f.x,f.y,a.x,a.y,b.x,b.y).d<f.r+M.blade){if(f.boss)bossHit(f,a,b);else slice(f,a,b)}}
+function checkCut(a,b){for(const f of fruits)if(!f.dead&&segDist(f.x,f.y,a.x,a.y,b.x,b.y).d<f.r+.14+M.blade){if(f.boss)bossHit(f,a,b);else slice(f,a,b)}}
 function endStroke(){if(stroke){finishPiece();stroke.end=performance.now()}stroke=null}
 
 
 
 // ---------- boss: the strongest monster, grown by the player, now has to be beaten ----------
 let boss=null;
-function startBoss(f){for(const o of fruits)o.bond=null;boss=f;f.boss=1;f.bmax=f.bhp=24;f.ph='rise';f.cd=3;f.flash=0;f.vx=0;f.vy=6;shakeT=.5;SND.boss();
+function startBoss(f){boss=f;f.r=TIERS[f.t].r;f.boss=1;f.bmax=f.bhp=24;f.ph='rise';f.cd=1.2;f.flash=0;f.ri=-1;f.tr=2;f.pt=[];f.vx=0;f.vy=6;shakeT=.6;SND.boss();stopFor(.12);
+  queue=[];for(const o of fruits)if(o!==f&&!o.dead){splat(o.x,o.y,o.t,Math.random()*6);juice(o.t,o.x,o.y,6);killFruit(o)}   // the king swallows the small fry: a clean arena
+  charge=CAP();   // full 荆魂 for the fight
   float(0,2,'夜魇王苏醒了！','#c8302a',34)}
-function bossStep(dt){const f=boss;if(f.dead){boss=null;return}
-  f.flash=Math.max(0,f.flash-dt);const hover=VH/2-f.r-1.6,tx=Math.sin(time*.7)*(vw/2-f.r-.3);
-  if(f.ph==='rise'){f.vy+=(hover-f.y)*3*dt-f.vy*1.5*dt;f.vx+=(tx-f.x)*1.5*dt-f.vx*1.2*dt;if(Math.abs(f.y-hover)<.4){f.ph='hover'}}
-  else if(f.ph==='hover'){f.vy=(hover-f.y)*3;f.vx=(tx-f.x)*1.4;f.cd-=dt;
-    if(f.cd<=0)bossPick(f)}
-  else if(f.ph==='wind'){f.vy=(hover-f.y)*3;f.vx=(tx-f.x)*.4;f.wt-=dt;if(f.wt<=0)bossCast(f)}
+// The fight is a fixed rotation, so it can be learned:
+//   hover (armoured) → summon burst → dive → [dazed] → rend thorns → dive → [dazed] → …
+//   below half health: summon → dive → dive → rend → dive, shorter gaps, bigger bursts.
+// It only takes damage while DAZED ('weak'): after a dive it is stunned on the defence line,
+// long (3.4 s) if thorns stopped it, short (2 s) if it smashed through. Every other phase is armoured.
+// Small monsters keep trickling out of side portals for the whole fight.
+// Phases (f.ph): rise · hover · wind (f.skill = summon | dive | rend) · dive · weak
+const BOSS_ROT=['summon','dive','rend','dive'],BOSS_ROT2=['summon','dive','dive','rend','dive'];
+function bossStep(dt){const f=boss;if(f.dead){boss=null;return}   // dt is real time here
+  f.flash=Math.max(0,f.flash-dt);f.clang=Math.max(0,(f.clang||0)-dt);const low=f.bhp<=f.bmax/2,hover=VH/2-f.r-1.6,tx=Math.sin(time*.7)*(vw/2-f.r-.3);
+  f.pt=(f.pt||[]).filter(g=>time-g.t<.6);
+  if(f.ph!=='rise'){f.tr=(f.tr??1.5)-dt;if(f.tr<=0){f.tr=(low?1.7:2.6)/4;if(fruits.filter(o=>!o.dead&&!o.boss).length<22)bossMinion(f,Math.random()<.5?-1:1,VH*(.05+Math.random()*.3),Math.random()<.7?0:1)}}   // the endless trickle
+  if(f.ph==='rise'){f.vy+=(hover-f.y)*6*dt-f.vy*3*dt;f.vx+=(tx-f.x)*3*dt-f.vx*2.4*dt;if(Math.abs(f.y-hover)<.5){f.ph='hover'}}
+  else if(f.ph==='hover'){f.vy=(hover-f.y)*3;f.vx=(tx-f.x)*1.4;f.cd-=dt;if(f.cd<=0)bossPick(f)}
+  else if(f.ph==='wind'){f.vy=(hover-f.y)*3;f.vx=f.skill==='dive'?(f.tx-f.x)*6:(tx-f.x)*.4;f.wt-=dt;if(f.wt<=0)bossCast(f)}
+  else if(f.ph==='dive'){f.vx=0;f.x=f.tx}   // a straight drop: it lands exactly on the marked column
+  else if(f.ph==='weak'){f.vx=(f.wx-f.x)*4;f.vy=(f.wy+Math.sin(time*3)*.15-f.y)*4;f.wt-=dt;if(f.wt<=0){f.ph='rise';f.cd=low?.9:1.5;f.vy=4;SND.roar()}}
 }
-
-// boss skills: each one is telegraphed for about a second before it lands
-//  dive    – a red warning column marks where it will crash into the defence line
-//  rend    – red X marks appear on up to three thorn segments, then they snap
-//  summon  – two portals open at the edges, then a pack of small monsters pours out
-function bossPick(f){const segs=[];for(const p of pads)if(p.dur)p.seg.forEach((v,i)=>{if(v>0)segs.push({p,i})});
-  const low=f.bhp<=f.bmax/2,opts=[['dive',3],['summon',low?3:1.6]];if(segs.length)opts.push(['rend',low?2.5:1.6]);
-  let r=Math.random()*opts.reduce((s,o)=>s+o[1],0),k='dive';for(const o of opts){r-=o[1];if(r<=0){k=o[0];break}}
-  f.ph='wind';f.skill=k;f.wt=k==='dive'?.9:1.2;f.w0=f.wt;SND.roar();
-  if(k==='dive')f.tx=Math.max(-vw/2+f.r,Math.min(vw/2-f.r,(Math.random()-.5)*vw*.7));
-  if(k==='rend'){f.tg=[];for(let n=0;n<3&&segs.length;n++)f.tg.push(segs.splice(Math.random()*segs.length|0,1)[0])}
-  if(k==='summon'){f.tg=[];const n=3+(low?2:0);for(let i=0;i<n;i++)f.tg.push({side:i%2?1:-1,y:VH*(.05+Math.random()*.3),t:Math.random()<.6?0:Math.random()<.7?1:2})}}
-function bossCast(f){const k=f.skill;f.cd=1.6+f.bhp/16;
-  if(k==='dive'){f.ph='dive';f.vy=-4;f.vx=(f.tx-f.x)*.45}
+const bossVul=f=>!!f&&f.ph==='weak';   // true while the boss can be hurt (the art layer reads this)
+function bossMinion(f,side,y,t){const r=TIERS[t].r;f.pt.push({side,y,t:time,k:t});mkFruit(t,side*(vw/2-r-.05),y,-side*(2.4+Math.random()*3),1+Math.random()*3)}
+function bossPick(f){const low=f.bhp<=f.bmax/2,rot=low?BOSS_ROT2:BOSS_ROT;let k=rot[(f.ri=(f.ri??-1)+1)%rot.length];
+  const segs=[];for(const p of pads)if(p.dur)p.seg.forEach((v,i)=>{if(v>0)segs.push({p,i})});if(k==='rend'&&!segs.length)k='summon';
+  f.ph='wind';f.skill=k;f.wt=k==='dive'?(low?.85:1.1):k==='rend'?1.2:1;f.w0=f.wt;SND.roar();
+  if(k==='dive')f.tx=Math.max(-vw/2+f.r+.1,Math.min(vw/2-f.r-.1,(Math.random()-.5)*(vw-2*f.r)));
+  if(k==='rend'){f.tg=[];for(let n=0;n<(low?4:3)&&segs.length;n++)f.tg.push(segs.splice(Math.random()*segs.length|0,1)[0])}
+  if(k==='summon'){f.tg=[];const n=12;for(let i=0;i<n;i++)f.tg.push({side:i%2?1:-1,y:VH*(.03+(i>>1)/6*.36+Math.random()*.02),t:Math.random()<.5?0:Math.random()<.7?1:2})}}
+function bossCast(f){const k=f.skill,low=f.bhp<=f.bmax/2;f.cd=low?.9:1.6;
+  if(k==='dive'){f.ph='dive';f.x=f.tx;f.vx=0;f.vy=-15;SND.roar()}
   else{f.ph='hover';
     if(k==='rend'){for(const g of f.tg)if(pads.includes(g.p)&&g.p.seg[g.i]>0)hitThorn(g.p,g.i,999);shakeT=.25}
-    if(k==='summon')for(const g of f.tg){const r=TIERS[g.t].r;mkFruit(g.t,g.side*(vw/2-r-.05),g.y,-g.side*(2.4+Math.random()*3),1+Math.random()*3)}}
+    if(k==='summon')for(const g of f.tg)bossMinion(f,g.side,g.y,g.t)}
   f.tg=null}
-function drawBossFx(now){const f=boss;if(!f||f.dead||f.ph!=='wind')return;const u=ch/VH,k=1-f.wt/f.w0,bl=.55+.45*Math.sin(now/70);
-  const q=toS(f.x,f.y);ctx.globalAlpha=.35+.4*k;ctx.lineWidth=4+6*k;ctx.strokeStyle='#c8302a';ctx.beginPath();ctx.arc(q.x,q.y,f.r*u*(1.15+.25*k),0,7);ctx.stroke();ctx.globalAlpha=1;
-  if(f.skill==='dive'){const x=toS(f.tx,0).x,w=f.r*u*1.6;ctx.globalAlpha=(.15+.25*k)*bl;ctx.fillStyle='#c8302a';ctx.fillRect(x-w/2,q.y,w,ch-q.y);ctx.globalAlpha=.8*bl;
-    ctx.fillStyle='#c8302a';for(let y=q.y+f.r*u+30;y<ch-20;y+=46){ctx.beginPath();ctx.moveTo(x-14,y);ctx.lineTo(x,y+16);ctx.lineTo(x+14,y);ctx.lineTo(x+14,y+6);ctx.lineTo(x,y+22);ctx.lineTo(x-14,y+6);ctx.fill()}ctx.globalAlpha=1}
-  if(f.skill==='rend'&&f.tg)for(const g of f.tg){if(!pads.includes(g.p))continue;const a=g.p.pts[g.i],b=g.p.pts[g.i+1];if(!a||!b)continue;const m=toS((a.x+b.x)/2,(a.y+b.y)/2),s=10+8*k;
+function bossDaze(f,sec){f.ph='weak';f.wt=f.w0=sec;f.wx=f.x;f.wy=Math.max(f.y,-VH/2+f.r+.9);f.vx=f.vy=0;f.tr=Math.max(f.tr||0,1);SND.bounce&&SND.bounce()}
+function drawBossFx(now){const f=boss;if(!f||f.dead)return;const u=ch/VH,bl=.55+.45*Math.sin(now/70),q=toS(f.x,f.y),R=f.r*u;
+  for(const g of f.pt||[]){const e=(time-g.t)/.6,p=toS(g.side*(vw/2-.2),g.y),r=(14+10*g.k)*Math.sin(Math.min(1,e)*Math.PI);ctx.save();ctx.translate(p.x,p.y);ctx.rotate(now/160*g.side);   // small portal for each trickling monster
+    ctx.fillStyle='#000';ctx.beginPath();ctx.ellipse(0,0,r*.6,r,0,0,7);ctx.fill();ctx.strokeStyle='#c8302a';ctx.lineWidth=3;ctx.beginPath();ctx.arc(0,0,r*.6,0,4);ctx.stroke();ctx.restore()}
+  if(f.ph==='wind'){const k=1-f.wt/f.w0;ctx.globalAlpha=.35+.4*k;ctx.lineWidth=4+6*k;ctx.strokeStyle='#c8302a';ctx.beginPath();ctx.arc(q.x,q.y,R*(1.15+.25*k),0,7);ctx.stroke();ctx.globalAlpha=1}
+  // the dive telegraph is drawn by fx.js (art layer)
+  if(f.ph==='wind'&&f.skill==='rend'&&f.tg){const k=1-f.wt/f.w0;for(const g of f.tg){if(!pads.includes(g.p))continue;const a=g.p.pts[g.i],b=g.p.pts[g.i+1];if(!a||!b)continue;const m=toS((a.x+b.x)/2,(a.y+b.y)/2),s=10+8*k;
     ctx.globalAlpha=bl;ctx.strokeStyle='#000';ctx.lineWidth=8;ctx.beginPath();ctx.moveTo(m.x-s,m.y-s);ctx.lineTo(m.x+s,m.y+s);ctx.moveTo(m.x+s,m.y-s);ctx.lineTo(m.x-s,m.y+s);ctx.stroke();
-    ctx.strokeStyle='#c8302a';ctx.lineWidth=4;ctx.stroke();ctx.beginPath();ctx.arc(m.x,m.y,s*1.5,0,7);ctx.lineWidth=2;ctx.stroke();ctx.globalAlpha=1}
-  if(f.skill==='summon'&&f.tg)for(const g of f.tg){const p=toS(g.side*(vw/2-.2),g.y),r=(10+18*k)*(1+g.t*.2);ctx.save();ctx.translate(p.x,p.y);ctx.rotate(now/180*g.side);
+    ctx.strokeStyle='#c8302a';ctx.lineWidth=4;ctx.stroke();ctx.beginPath();ctx.arc(m.x,m.y,s*1.5,0,7);ctx.lineWidth=2;ctx.stroke();ctx.globalAlpha=1}}
+  if(f.ph==='wind'&&f.skill==='summon'&&f.tg){const k=1-f.wt/f.w0;for(const g of f.tg){const p=toS(g.side*(vw/2-.2),g.y),r=(10+18*k)*(1+g.t*.2);ctx.save();ctx.translate(p.x,p.y);ctx.rotate(now/180*g.side);
     ctx.fillStyle='#000';ctx.beginPath();ctx.ellipse(0,0,r*.6,r,0,0,7);ctx.fill();ctx.strokeStyle='#c8302a';ctx.lineWidth=3;for(let i=0;i<3;i++){ctx.beginPath();ctx.arc(0,0,r*(.4+i*.25),i,i+3.6);ctx.stroke()}ctx.restore()}}
+  if(f.ph==='weak'){const e=f.wt/f.w0,pu=.6+.4*Math.sin(now/90);   // dazed: bone glow, a shrinking timer ring and circling stars — cut now!
+    // (the dazed look itself — open ribs, beating heart, spiral eyes — is drawn by boss.js)
+    ctx.lineWidth=9;ctx.strokeStyle='#000';ctx.beginPath();ctx.arc(q.x,q.y,R*1.3,-Math.PI/2,-Math.PI/2+e*Math.PI*2);ctx.stroke();ctx.lineWidth=5;ctx.strokeStyle='#efe3c4';ctx.stroke();
+    for(let i=0;i<4;i++){const an=now/260+i*Math.PI/2,x=q.x+Math.cos(an)*R*.9,y=q.y-R*1.05+Math.sin(an)*R*.22;ctx.save();ctx.translate(x,y);ctx.rotate(an);ctx.beginPath();for(let j=0;j<10;j++){const rr=j%2?4:10,a2=j*Math.PI/5;ctx.lineTo(Math.cos(a2)*rr,Math.sin(a2)*rr)}ctx.closePath();
+      ctx.fillStyle='#efe3c4';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#000';ctx.stroke();ctx.restore()}}
+  else if(f.clang>0){const a=f.clang/.2;ctx.globalAlpha=a;ctx.lineWidth=6;ctx.strokeStyle='#000';ctx.beginPath();for(let i=0;i<=6;i++){const an=i/6*Math.PI*2+.3;ctx.lineTo(q.x+Math.cos(an)*R*1.25,q.y+Math.sin(an)*R*1.25)}ctx.stroke();   // armoured: the blade glances off a hex shield
+    ctx.lineWidth=3;ctx.strokeStyle='#8fa3a6';ctx.stroke();ctx.globalAlpha=1}}
 function bossHit(f,a,b){const st=stroke||{};if(st.bossT&&time-st.bossT<.2)return;st.bossT=time;
-  let dmg=1+M.bossDmg;if(M.behead&&f.ph==='dive'){dmg+=2;f.ph='rise';f.vy=7;f.cd=2.5;float(f.x,f.y+f.r+1,'斩首！','#d8382c',26)}
-  const hb=f.bhp;f.bhp=Math.max(0,f.bhp-dmg);f.flash=.15;SND.cut(5);splat(f.x,f.y,6,Math.atan2(b.y-a.y,b.x-a.x));juice(f.t,f.x,f.y,8);
-  charge=Math.min(CAP(),charge+P.cutCharge*.5);f.vy+=2;   // hitting the boss heals nothing
+  let dmg=1+M.bossDmg;
+  if(M.behead&&f.ph==='dive'){dmg+=3;bossDaze(f,2.4);float(f.x,f.y+f.r+1,'斩首！','#d8382c',26)}
+  else if(!bossVul(f)){f.clang=.2;f.clank=time;SND.bounce&&SND.bounce();juice(6,f.x,f.y,3);return}   // armoured: no damage outside the dazed window
+  const hb=f.bhp;f.bhp=Math.max(0,f.bhp-dmg);f.flash=.15;SND.cut(5);stopFor(.05);
+  if(hb>f.bmax/2&&f.bhp<=f.bmax/2){shakeT=.5;SND.roar();f.ri=-1;f.wt=Math.min(f.wt,.4)}   // half health: it gets angry and switches to the harder rotation
+  splat(f.x,f.y,6,Math.atan2(b.y-a.y,b.x-a.x));juice(f.t,f.x,f.y,8);
+  charge=Math.min(CAP(),charge+P.cutCharge*.5);   // hitting the boss heals nothing
   float(f.x+(Math.random()-.5),f.y+f.r,'-'+dmg,'#efe3c4',22);
   if(f.bhp<=0){killFruit(f);boss=null;cuts++;const an=Math.atan2(b.y-a.y,b.x-a.x);
-    for(let i=0;i<3;i++)mkHalf(f.t,f.x,f.y,Math.cos(an+i)*3,4+i,an+i*2);juice(f.t,f.x,f.y,40);shakeT=.6;state='won';
-    float(f.x,f.y,'夜魇王倒下了','#efe3c4',36);setTimeout(()=>gameOver(true),1200)}
-  else if(Math.floor(hb/6)!==Math.floor(f.bhp/6))f.cd=Math.min(f.cd,.6)}
-function bossBreach(f){const cost=Math.round(22*Math.max(.3,M.dmg));hp=Math.max(0,hp-cost);shakeT=.45;SND.lose(true);
-  float(f.x,-VH/2+1.6,'防线被撞 -'+cost,'#c8302a',26);f.y=-VH/2+f.r;f.vy=13;f.ph='rise';f.cd=3.2+f.bhp/12;
-  if(hp<=0){if(M.revive===1){M.revive=2;hp=40;float(0,0,'月光庇护：复活','#e0a63a',28)}else gameOver(false)}}
+    for(let i=0;i<3;i++)mkHalf(f.t,f.x,f.y,Math.cos(an+i)*3,4+i,an+i*2);juice(f.t,f.x,f.y,40);endRun(true)}}
+function bossBreach(f){const cost=Math.round(120*Math.max(.3,M.dmg));hp=Math.max(0,hp-cost);shakeT=.6;SND.lose(true);
+  float(f.x,-VH/2+1.6,'防线被撞 -'+cost,'#c8302a',26);f.y=-VH/2+f.r+.2;bossDaze(f,2);hurtT=.9;stopFor(.12);
+  if(hp<=0){if(M.revive===1){M.revive=2;hp=HPM();float(0,0,'月光庇护：复活','#e0a63a',28)}else endRun(false)}}
 
+// ---------- in-play guidance: no text, just marks ----------
+// a red chevron on the defence line under every monster that is falling through the zone toward it
+function drawDanger(now){if(state!=='play')return;const zt=zoneTop(),y=toS(0,-VH/2+1.75).y,bl=.6+.4*Math.sin(now/90);
+  for(const f of fruits){if(f.dead||f.boss||f.vy>=0||f.y>zt+f.r)continue;const x=toS(f.x,0).x,k=Math.min(1,Math.max(.5,1-(f.y+VH/2)/(zt+VH/2)));
+    ctx.globalAlpha=k*bl;ctx.fillStyle='#c8302a';ctx.strokeStyle='#000';ctx.lineWidth=3;const s=9+f.t*1.5;
+    ctx.beginPath();ctx.moveTo(x-s,y-s*.9);ctx.lineTo(x,y);ctx.lineTo(x+s,y-s*.9);ctx.lineTo(x+s,y-s*.4);ctx.lineTo(x,y+s*.5);ctx.lineTo(x-s,y-s*.4);ctx.closePath();ctx.stroke();ctx.fill()}
+  ctx.globalAlpha=1}
+// first runs only: a ghost blade sweeps across a monster until the player has cut once,
+// then a ghost vine draws itself in the defence zone until the player has grown a thorn
+function drawHints(now){if(state!=='play'||ov||boss)return;
+  if(!(tut&1)){const f=fruits.find(f=>!f.dead&&f.y>zoneTop());if(!f)return;const q=toS(f.x,f.y),R=Math.max(f.r*ch/VH,34),k=(now%1200)/1200;if(k>.7)return;const e=k/.7;
+    ctx.save();ctx.translate(q.x,q.y);ctx.rotate(-.5);ctx.globalAlpha=Math.sin(e*Math.PI)*.9;
+    ctx.strokeStyle='#000';ctx.lineWidth=12;ctx.beginPath();ctx.moveTo(-R*2.2,0);ctx.lineTo(-R*2.2+R*4.4*e,0);ctx.stroke();ctx.strokeStyle='#efe3c4';ctx.lineWidth=5;ctx.stroke();
+    ctx.beginPath();ctx.arc(-R*2.2+R*4.4*e,0,10,0,7);ctx.fillStyle='#efe3c4';ctx.fill();ctx.lineWidth=3;ctx.strokeStyle='#000';ctx.stroke();ctx.restore();ctx.globalAlpha=1;return}
+  if(!(tut&2)&&charge>=.5){const zy=zoneTop(),y=toS(0,(zy-VH/2)/2+.6).y,x0=cw*.2,x1=cw*.8,k=(now%1800)/1800;if(k>.8)return;const e=Math.min(1,k/.6),xe=x0+(x1-x0)*e;
+    ctx.globalAlpha=k>.6?1-(k-.6)/.2:.9;ctx.setLineDash([12,9]);ctx.strokeStyle='#efe3c4';ctx.lineWidth=6;ctx.beginPath();for(let x=x0;x<=xe;x+=6){const yy=y+Math.sin((x-x0)/40)*6;x===x0?ctx.moveTo(x,yy):ctx.lineTo(x,yy)}ctx.stroke();ctx.setLineDash([]);
+    ctx.beginPath();ctx.arc(xe,y+Math.sin((xe-x0)/40)*6,10,0,7);ctx.fillStyle='#efe3c4';ctx.fill();ctx.lineWidth=3;ctx.strokeStyle='#000';ctx.stroke();ctx.globalAlpha=1}}
 // physics
 function step(dt){
-  if(M.meteor){meteorT-=dt;if(meteorT<=0){meteorT=20;const t=Math.max(1,stage),x=(Math.random()-.5)*vw*.6;mkFruit(t,x,VH/2+TIERS[t].r,0,-1.5);float(x,VH/2-1.2,'坠星魔','#e0a63a',20)}}
+  if(M.meteor){meteorT-=dt;if(meteorT<=0){meteorT=15;const t=Math.max(1,stage),x=(Math.random()-.5)*vw*.6;mkFruit(t,x,VH/2+TIERS[t].r,0,-1.5);float(x,VH/2-1.2,'坠星魔','#e0a63a',20)}}
   time+=dt;charge=Math.min(CAP(),charge+dt*M.regen/P.recharge);if(M.hpRegen)hp=Math.min(HPM(),hp+dt*M.hpRegen*P.heal);
-  spawnT-=dt;if(spawnT<=0){spawnWave();spawnT=P.spawn*M.spawn*(.75+Math.random()*.5)*Math.max(.55,1-time/240)}
+  spawnT-=dt;if(spawnT<=0){const crowd=fruits.filter(f=>!f.dead&&!f.boss).length;   // hold back while the screen is crowded or the boss is up
+    if(boss||crowd>=11)spawnT=.8;else{spawnWave();spawnT=P.spawn*M.spawn*(.75+Math.random()*.5)*Math.max(.55,1-time/240)*(time<16?1.9:time<40?1.35:1)}}
   for(const q of queue){q.d-=dt;if(q.d<=0){launch(q.t,q.side);q.done=1}}queue=queue.filter(q=>!q.done);
   updatePets(dt);
-  if(boss)bossStep(dt*P.mspd);
-  for(const f of fruits){const o=f.bond;if(!o)continue;if(o.dead||o.bond!==f){f.bond=null;continue}   // bonded pairs are held together by a short ink tether
-    if(f.id<o.id&&!f.held&&!o.held){const dx=o.x-f.x,dy=o.y-f.y,d=Math.hypot(dx,dy)||1e-4,ex=d-(f.r+o.r)*.98;if(ex>0){const k=Math.min(1,ex*7*dt),nx=dx/d,ny=dy/d;f.vx+=nx*k*6;f.vy+=ny*k*6;o.vx-=nx*k*6;o.vy-=ny*k*6}}}
+  if(boss)bossStep(dt);
+  swallowStep();
   const live=fruits.filter(f=>!f.dead&&!f.held&&!f.boss);
   for(let i=0;i<live.length;i++)for(let j=i+1;j<live.length;j++){
     const a=live[i],b=live[j];if(a.dead||b.dead)continue;
     const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1e-4,rr=a.r+b.r;
-    if(a.t===b.t&&a.bond!==b&&!boss){
-      if(d<rr){join(a,b);continue}
+    if(a.t===b.t&&!boss&&time>(a.nj||0)&&time>(b.nj||0)){
+      if(d<rr){swallow(a,b);continue}
       const mg=P.magnet*M.magnet;if(mg>0&&d<rr*3.2){const k=mg*4/d*dt;a.vx+=dx*k/d;a.vy+=dy*k/d;b.vx-=dx*k/d;b.vy-=dy*k/d}
-    }else if(d<rr&&a.bond===b){   // monsters pass through each other; only a bonded pair keeps side by side
-      const nx=dx/d,ny=dy/d,ma=a.r*a.r,mb=b.r*b.r,ov=rr-d;
-      a.x-=nx*ov*mb/(ma+mb);a.y-=ny*ov*mb/(ma+mb);b.x+=nx*ov*ma/(ma+mb);b.y+=ny*ov*ma/(ma+mb);
-      const rv=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;
-      if(rv<0){const jj=-(1.8)*rv/(1/ma+1/mb);a.vx-=jj*nx/ma;a.vy-=jj*ny/ma;b.vx+=jj*nx/mb;b.vy+=jj*ny/mb}
     }
   }
   for(const f of fruits){if(f.dead||f.held)continue;
-    if(f.slow>0)f.slow-=dt;const md=dt*P.mspd*(f.slow>0?.35:1);   // monster time (fireflies slow it down): P.mspd scales how fast monsters move, keeping the same arcs
+    if(f.slow>0)f.slow-=dt;const md=dt*P.mspd*(f.slow>0?.5:1);   // monster time (fireflies slow it down): P.mspd scales how fast monsters move, keeping the same arcs
     if(!f.boss||f.ph==='dive')f.vy-=G()*md*(f.boss?.6:1);f.vx*=.999;
     if(!f.gd&&f.vy<0&&f.y<-VH/2+.9){f.gd=1;if(Math.random()<M.guard){const w=Math.max(1.4,f.r*3),yy=f.y-f.r-.15;pads.push({pts:[{x:f.x-w/2,y:yy},{x:f.x+w/2,y:yy}],life:1.2,max:1.2,hit:new Map()});float(f.x,yy+.8,'守护藤','#c8452a',18)}}f.x+=f.vx*md;f.y+=f.vy*md;
     if(f.x-f.r<-vw/2){f.x=-vw/2+f.r;f.vx=Math.abs(f.vx)*.8}
     if(f.x+f.r>vw/2){f.x=vw/2-f.r;f.vx=-Math.abs(f.vx)*.8}
     if(f.y-f.r>VH/2+3&&f.vy>0)f.vy*=.9;
-    for(const p of pads){if(time-(p.hit.get(f.id)??-9)<.25)continue;
+    for(const p of pads){if(f.boss&&f.ph!=='dive')break;if(time-(p.hit.get(f.id)??-9)<.25)continue;if(p.cat&&p.cd>time)continue;   // a cat rests between punches
       let s=null,a,b,si=-1;
       for(let i=1;i<p.pts.length;i++){const q=segDist(f.x,f.y,p.pts[i-1].x,p.pts[i-1].y,p.pts[i].x,p.pts[i].y);if(!s||q.d<s.d){s=q;a=p.pts[i-1];b=p.pts[i];si=i-1}}
       if(!s||s.d>f.r+.1)continue;
       let nx=-(b.y-a.y),ny=b.x-a.x;const l=Math.hypot(nx,ny)||1;nx/=l;ny/=l;
       if(Math.abs(ny)<.2){if((f.x-s.cx)*nx<0){nx=-nx;ny=-ny}}else if(ny<0){nx=-nx;ny=-ny}
       const side=(f.x-s.cx)*nx+(f.y-s.cy)*ny,vn=f.vx*nx+f.vy*ny;
-      if(side<0||vn>=0)continue;if(f.boss&&f.ph==='dive'){f.ph='rise';float(f.x,f.y+f.r+.4,'挡住了！','#efe3c4',24)}
+      if(side<0||vn>=0)continue;
+      if(f.boss&&f.ph==='dive'){if(p.dur)hitThorn(p,si,16);p.hit.set(f.id,time);f.y=s.cy+ny*(f.r+.12);bossDaze(f,3.4);shakeT=.4;stopFor(.1);juice(f.t,s.cx,s.cy,10);float(f.x,f.y+f.r+.4,'挡住了！','#efe3c4',24);break}   // thorns stop the dive: a long daze
       f.vx-=2*vn*nx;f.vy-=2*vn*ny;
       const out=f.vx*nx+f.vy*ny,minOut=(9+Math.random()*2)*M.bounce;if(out<minOut){f.vx+=(minOut-out)*nx;f.vy+=(minOut-out)*ny}
-      if(M.aim){let g=null,gd=7;for(const o of fruits)if(o!==f&&!o.dead&&!o.held&&o.t===f.t){const d=Math.hypot(o.x-f.x,o.y-f.y);if(d<gd){gd=d;g=o}}if(g)f.vx=Math.max(-5,Math.min(5,(g.x-f.x)*1.1))}
-      f.x=s.cx+nx*(f.r+.12);f.y=s.cy+ny*(f.r+.12);p.hit.set(f.id,time);if(p.dur)hitThorn(p,si,f.boss?16:2+f.t*2);juice(f.t,s.cx,s.cy,4);SND.bounce();
+      let aimed=0;if(M.aim){let g=null,gd=7;for(const o of fruits)if(o!==f&&!o.dead&&!o.held&&o.t===f.t){const d=Math.hypot(o.x-f.x,o.y-f.y);if(d<gd){gd=d;g=o}}if(g){f.vx=Math.max(-5,Math.min(5,(g.x-f.x)*1.1));aimed=1}}
+      f.x=s.cx+nx*(f.r+.12);f.y=s.cy+ny*(f.r+.12);p.hit.set(f.id,time);knock(f);if(p.cat)p.cd=time+(pl('cat')>=2?1:1.6)*petCdK();if(p.dur)hitThorn(p,si,(f.boss?16:2+f.t*2)*(aimed?.5:1));juice(f.t,s.cx,s.cy,4);SND.bounce();
     }
     if(f.boss){if(f.y-f.r<-VH/2&&f.vy<0)bossBreach(f)}
     else if(f.y<-VH/2-f.r-.3&&f.vy<0)lose(f);
@@ -241,19 +286,34 @@ function step(dt){
   {const lm=fruits.reduce((m,f)=>Math.max(m,f.t),0);if(lm<maxTier){if(maxTier>=2)float(0,VH/2-4.4,TIERS[maxTier].n+'没了 · 进度回落到 '+TIERS[lm].n,'#c8302a',20)}maxTier=lm}
   for(const p of pads){if(p.dur)p.flash=Math.max(0,p.flash-dt);else p.life-=dt}pads=pads.filter(p=>p.life>0);
 }
-function join(a,b){
-  if(!a.bond&&!b.bond){a.bond=b;b.bond=a;SND.bond&&SND.bond(a.t);return}       // two of a kind: bond and wait for a third
-  const p=a.bond?a:b,q=p===a?b:a;merge(p,p.bond,q)}
+// ---------- swallowing: a monster that touches one of its own tier swallows it ----------
+// f.fed = how many it has swallowed (one makes it 20% bigger, two make it evolve to the next tier).
+// Art hooks: f.gulpT = performance.now() when it starts a swallow (~0.56 s), f.knockT = performance.now() when it is bounced back.
+// The victim is pulled into the eater's mouth (f.swal = eater) over 0.3 s and then disappears.
+function swallow(a,b){if(a.swal||b.swal)return;
+  const busy=f=>f.eating&&!f.eating.dead;if(busy(a)&&busy(b))return;
+  const e=busy(a)?a:busy(b)?b:(a.fed||0)!==(b.fed||0)?((a.fed||0)>(b.fed||0)?a:b):(a.id<b.id?a:b),v=e===a?b:a;
+  v.swal=e;v.held={swal:1};v.st=time;v.sx=v.x;v.sy=v.y;e.eating=v;e.gulpT=performance.now();SND.bond&&SND.bond(e.t)}
+function swallowStep(){for(const v of fruits){const e=v.swal;if(!e||v.dead)continue;
+    if(e.dead||boss){v.swal=null;v.held=null;v.m.scale.setScalar(1);continue}   // eater gone (or the boss woke): let it go
+    const k=Math.min(1,(time-v.st)/.3);v.x=v.sx+(e.x-v.sx)*k*k;v.y=v.sy+(e.y+e.r*.2-v.sy)*k*k;v.vx=v.vy=0;v.m.scale.setScalar(Math.max(.05,1-k*.85));
+    e.vx*=.9;e.vy*=.9;   // the eater all but stops while it gulps
+    if(k>=1){killFruit(v);e.eating=null;const fed=(e.fed||0)+1+(v.fed||0);juice(e.t,e.x,e.y,5);
+      if(fed>=2||(fed>=1&&Math.random()<M.twin)){const nf=merge(e);if(nf&&fed>2){nf.fed=1;nf.r=TIERS[nf.t].r*1.2}}   // two swallowed: evolve (spare food carries over)
+      else{e.fed=fed;e.r=TIERS[e.t].r*1.2}}}}
+const knock=f=>{if(f&&!f.boss)f.knockT=performance.now()};
 function merge(...fs){
   const n=fs.length,t=fs[0].t,x=fs.reduce((s,f)=>s+f.x,0)/n,y=fs.reduce((s,f)=>s+f.y,0)/n,vx=fs.reduce((s,f)=>s+f.vx,0)/n,vy=Math.max(fs.reduce((s,f)=>s+f.vy,0)/n,0)+3;
-  for(const f of fs){if(f.bond&&!fs.includes(f.bond))f.bond.bond=null;f.bond=null;killFruit(f)}merges++;juice(t,x,y,10);SND.merge(t+1);
-  const nf=mkFruit(t+1,x,y,vx,vy*M.pop,true);
-  if(t+1>stage&&t+1<TIERS.length-1){stage=t+1;lvl++;pend++;pts++;SND.level(stage)}
+  for(const f of fs)killFruit(f);merges++;juice(t,x,y,10);SND.merge(t+1);
+  const nt=(M.dup&&t+3<TIERS.length-1&&Math.random()<M.dup)?t+2:t+1;   // 跃升: sometimes skip a tier, never straight into the boss
+  const nf=mkFruit(nt,x,y,vx,vy*M.pop,true);if(nt>t+1)float(x,y+1.4,'跃升','#a483e0',20);
+  if(nt>stage&&nt<TIERS.length-1){stage=nt;lvl++;pend++;pts++;SND.level(stage);spawnT=Math.max(spawnT,2.2)}   // a breather after each new stage
+  stopFor(.04+.008*t);
   if(M.mergeHeal){const h=Math.round(M.mergeHeal*(5+t*2)*P.heal);hp=Math.min(HPM(),hp+h);float(x,y-.6,'+'+h+' 城防','#8aa04a',16)}
-  if(t+1<TIERS.length-1&&Math.random()<M.dup){mkFruit(t,x+(Math.random()<.5?-1:1)*(TIERS[t].r+TIERS[t+1].r+.1),y,vx,vy+1,true);float(x,y+1.4,'分株','#e0a63a',18)}
-  if(pn('firefly')){const R=1.6+.6*pn('firefly'),T=pl('firefly')>=2?2.5:1.5;for(const o of fruits)if(!o.dead&&!o.boss&&Math.hypot(o.x-x,o.y-y)<R+o.r)o.slow=Math.max(o.slow||0,T)}
-  if(M.shock)for(const o of fruits)if(!o.dead&&o!==nf&&Math.hypot(o.x-x,o.y-y)<3){o.vy=Math.max(o.vy,0)+5}
-  if(t+1===TIERS.length-1)startBoss(nf);
+  if(pn('firefly')){const R=1.2+.5*pn('firefly'),T=pl('firefly')>=2?2.5:1.5;for(const o of fruits)if(!o.dead&&!o.boss&&Math.hypot(o.x-x,o.y-y)<R+o.r)o.slow=Math.max(o.slow||0,T)}
+  if(M.shock)for(const o of fruits)if(!o.dead&&o!==nf&&Math.hypot(o.x-x,o.y-y)<2.2){o.vy=Math.max(o.vy,0)+3.5;knock(o)}
+  if(nt===TIERS.length-1)startBoss(nf);
+  return nf;
 }
 
 // render
@@ -289,9 +349,6 @@ function faceOf(c,f,now,u){const q=toS(f.x,f.y),R=f.r*u*(f.m.scale.x||1),t=f.t,l
     if(f.boss&&f.flash>0){c.globalAlpha=f.flash/.15*.7;c.fillStyle=B;c.beginPath();c.arc(R*.08,R*.06,R*1.02,0,7);c.fill()}
     c.restore()}
 function drawFaces(now){const u=ch/VH;
-  for(const f of fruits){const o=f.bond;if(!o||f.dead||o.dead||f.id>o.id||!f.m.visible||!o.m.visible)continue;const a=toS(f.x,f.y),b=toS(o.x,o.y),mx=(a.x+b.x)/2,my=(a.y+b.y)/2,ang=Math.atan2(b.y-a.y,b.x-a.x),R=Math.max(f.r,o.r)*u;
-    ctx.save();ctx.translate(mx,my);ctx.rotate(ang);ctx.strokeStyle='#000';ctx.lineWidth=5;for(const s of[-1,0,1]){ctx.beginPath();ctx.moveTo(-10,s*R*.3-6);ctx.lineTo(10,s*R*.3+6);ctx.stroke()}ctx.restore();
-    const py=Math.min(a.y,b.y)-R*1.55-14-2*Math.sin(now/200);for(let i=0;i<3;i++){ctx.beginPath();ctx.arc(mx+(i-1)*17,py,7,0,7);ctx.fillStyle=i<2?'#c8302a':'rgba(0,0,0,.35)';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle=i<2?'#000':'#efe3c4';ctx.stroke()}}
   if(faceC.width!==ui.width||faceC.height!==ui.height){faceC.width=ui.width;faceC.height=ui.height}
   const c=fctx;c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,faceC.width,faceC.height);c.setTransform(dpr,0,0,dpr,0,0);
   for(const f of monsterOrder()){if(!f.m.visible)continue;const q=toS(f.x,f.y),R=f.r*u*(f.m.scale.x||1);
@@ -305,8 +362,8 @@ function draw2d(){
   ctx.fillStyle='#000';for(let i=0;i<3;i++){const sp=18+i*7,T=(now/1000/sp+i*.37)%1,x=-40+T*(cw+80),y=ch*(.08+.07*i)+Math.sin(now/700+i*2)*14,s=7+i*2,fl=Math.sin(now/90+i*3);
     ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x-s,y-s*fl,x-s*2.1,y-s*.4*fl);ctx.quadraticCurveTo(x-s*1.1,y+s*.1,x,y+s*.45);ctx.quadraticCurveTo(x+s*1.1,y+s*.1,x+s*2.1,y-s*.4*fl);ctx.quadraticCurveTo(x+s,y-s*fl,x,y);ctx.fill()}
   
-  ctx.setLineDash([6,8]);ctx.strokeStyle=charge>=.05?'rgba(200,69,42,.45)':'rgba(255,255,255,.18)';ctx.lineWidth=2;
-  ctx.beginPath();ctx.moveTo(0,zy);ctx.lineTo(cw,zy);ctx.stroke();ctx.setLineDash([]);
+  // the zone edge is the painted wall now; a faint ember glow along its top while there is 荆魂 to grow thorns
+  if(charge>=.05){ctx.globalAlpha=.35+.15*Math.sin(now/400);ctx.fillStyle='#c8452a';ctx.fillRect(0,zy+ch/VH*.1,cw,2);ctx.globalAlpha=1}
   ctx.font='13px Nunito,sans-serif';ctx.textAlign='right';ctx.fillStyle='rgba(239,227,196,.6)';
   
   for(const p of pads){if(p.cat)continue;const sp=p.pts.map(q=>toS(q.x,q.y)),kk=i=>p.dur?Math.max(0,p.seg[Math.min(i,p.seg.length-1)]/p.max):1,
@@ -326,10 +383,10 @@ function draw2d(){
         for(const[sx,len]of[[-4,13],[1,8],[5,11]]){ctx.beginPath();ctx.moveTo(q.x-uy*(sx-3),q.y+ux*(sx-3));ctx.lineTo(q.x+ux*len-uy*sx,q.y+uy*len+ux*sx);ctx.lineTo(q.x-uy*(sx+3),q.y+ux*(sx+3));ctx.closePath();ctx.fillStyle='#efe3c4';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#000';ctx.stroke()}}
       else{const n=nearThorn(w.x,w.y,p);if(n&&n.d<.15){ctx.beginPath();ctx.arc(q.x,q.y,9,0,7);ctx.fillStyle='#000';ctx.fill();ctx.beginPath();ctx.arc(q.x,q.y,9,0,7);ctx.lineWidth=2;ctx.strokeStyle='#efe3c4';ctx.stroke();
         ctx.beginPath();ctx.arc(q.x+2,q.y-2,3,0,7);ctx.fillStyle='#b3261e';ctx.fill()}}}}
-  ctx.globalAlpha=1;drawBossFx(now);drawFaces(now);
+  ctx.globalAlpha=1;drawBossFx(now);drawFaces(now);drawDanger(now);drawHints(now);
   const u=ch/VH;splats=splats.filter(p=>now-p.t<1400);for(const p of splats){const q=toS(p.x,p.y),a=1-(now-p.t)/1400,r=p.r*u*(1+Math.min(1,(now-p.t)/120)*.4);ctx.globalAlpha=a;ctx.fillStyle=p.c;ctx.beginPath();
     for(let i=0;i<9;i++){const an=i/9*Math.PI*2,rr2=r*(.7+.3*Math.sin(p.k+i*2.3));i?ctx.lineTo(q.x+Math.cos(an)*rr2,q.y+Math.sin(an)*rr2):ctx.moveTo(q.x+Math.cos(an)*rr2,q.y+Math.sin(an)*rr2)}ctx.fill()}ctx.globalAlpha=1;
-  drawPets(now);
+  drawPets(now);if(typeof fxDraw==='function')fxDraw(now);
   trails=trails.filter(s=>!s.end||now-s.end<200);
   for(const s of trails){
     if(s.piece&&!s.end&&s.piece.wpts.length>1){const sp=s.piece.wpts.map(q=>toS(q.x,q.y));ctx.setLineDash([10,8]);ctx.strokeStyle='#efe3c4aa';ctx.lineWidth=5;ctx.beginPath();sp.forEach((q,i)=>i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y));ctx.stroke();ctx.setLineDash([])}
@@ -360,7 +417,9 @@ function draw2d(){
     placed.push({x,y,w,h});ctx.lineWidth=4;ctx.strokeStyle='#000000';ctx.lineJoin='round';
     ctx.strokeText(f.txt,x,y);ctx.fillStyle=f.col;ctx.fillText(f.txt,x,y)}
   ctx.globalAlpha=1;
-  drawUI(now);
+  if(hurtT>0||state==='won'){const a=state==='won'&&endWin?Math.max(0,endT-1)*.8:Math.min(.55,hurtT*.7);if(a>0){const g=ctx.createRadialGradient(cw/2,ch/2,Math.min(cw,ch)*.3,cw/2,ch/2,Math.max(cw,ch)*.75);
+    g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,state==='won'&&endWin?'rgba(239,227,196,'+a+')':'rgba(179,38,30,'+a+')');ctx.fillStyle=g;ctx.fillRect(0,0,cw,ch)}}
+  drawUI(now);if(typeof fxTop==='function')fxTop(now);
 }
 function animate(dt){
   {const ord=monsterOrder(),n=ord.length,gap=Math.min(3.2,80/Math.max(1,n));ord.forEach((f,i)=>f.z=10-(n-1-i)*gap)}
@@ -377,8 +436,9 @@ function animate(dt){
 let last=performance.now();
 function loop(now){
   const dt=Math.min(.05,(now-last)/1000);last=now;
-  if(state==='play'){if(slowT>0)slowT-=dt;const k=(M.slow&&hp<30?.7:1)*(slowT>0?.5:1);step(dt*k/2);step(dt*k/2);hud();if(pend>0&&state==='play')openPick(false)}
-  if(state!=='pause')animate(dt);if(state==='won')hud();
+  if(state==='play'){if(hitStop>0)hitStop-=dt;else{if(slowT>0)slowT-=dt;const k=(M.slow&&hp<30?.7:1)*(slowT>0?.5:1);step(dt*k/2);step(dt*k/2)}hud();if(pend>0&&state==='play')openPick(false)}
+  if(hurtT>0)hurtT-=dt;
+  if(state==='won'){endT-=dt;animate(dt*.3);hud();if(endT<=0)gameOver(endWin)}else if(state!=='pause')animate(hitStop>0?dt*.15:dt);
   if(shakeT>0){shakeT-=dt;const a=shakeT/.3*.25;cam.position.set((Math.random()-.5)*a,(Math.random()-.5)*a,20)}else cam.position.set(0,0,20);
   if(P.zone!==bgZone)drawBg();
   draw2d();uiTex.needsUpdate=true;renderer.clear();renderer.render(scene,cam);renderer.render(hud3,hudCam);requestAnimationFrame(loop);

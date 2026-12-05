@@ -72,16 +72,19 @@ function icoMoon(x,y){ctx.beginPath();ctx.arc(x,y,11,0,7);ctx.fillStyle='#efe3c4
   ctx.strokeStyle='#b3261e';ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(x,y,15,Math.PI*.6,Math.PI*1.35);ctx.stroke()}
 function icoSound(x,y,on){ctx.fillStyle='#efe3c4';ctx.strokeStyle='#000';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x-10,y-4);ctx.lineTo(x-5,y-4);ctx.lineTo(x+2,y-10);ctx.lineTo(x+2,y+10);ctx.lineTo(x-5,y+4);ctx.lineTo(x-10,y+4);ctx.closePath();ctx.fill();ctx.stroke();
   ctx.strokeStyle=on?'#efe3c4':'#b3261e';ctx.lineWidth=2.5;ctx.beginPath();if(on){ctx.arc(x+4,y,7,-.8,.8);ctx.moveTo(x+8,y-9);ctx.arc(x+4,y,11,-.8,.8)}else{ctx.moveTo(x+6,y-6);ctx.lineTo(x+14,y+6);ctx.moveTo(x+14,y-6);ctx.lineTo(x+6,y+6)}ctx.stroke()}
+let hpLag=0,beadT=0,beadLast=0;   // HUD motion: damage chunk that drains behind the HP bar, pop on a new stage bead
 function drawHUD(now){
   // one compact top bar: [pause] [stage track] [blessings]; time and boss bar tucked underneath, nothing else
   const top=8+PF.safeTop(),bh=46,rowY=top+bh/2;
   button('pause',10,top,46,bh,'',{...BTN.ghost,icon:icoPause,on:()=>openOv('pause')});
-  button('bless',cw-10-52,top,52,bh,'',{...BTN.sec,icon:icoMoon,badge:pts||0,on:()=>{codexTab='pet';openOv('codex')}});
+  button('bless',cw-10-52,top,52,bh,'',{...BTN.sec,icon:icoMoon,on:()=>{codexTab='pet';openOv('codex')}});
   const n=TIERS.length,x0=10+46+22,x1=cw-10-52-22,tw=x1-x0,y=rowY-2,R=i=>6.5+i*.75,X=i=>x0+tw*i/(n-1),cur=Math.min(maxTier,n-1),pk=typeof peak==='number'?Math.min(peak,n-1):cur;
   ctx.fillStyle='#000';ctx.fillRect(x0-4,y-4,tw+8,8);ctx.fillStyle='#2a2427';ctx.fillRect(x0,y-2,tw,4);
   if(pk>cur){ctx.fillStyle='#5a2a24';ctx.fillRect(x0,y-2,X(pk)-x0,4)}
   if(cur>0){ctx.fillStyle='#b3261e';ctx.fillRect(x0,y-2,X(cur)-x0,4)}
-  TIERS.forEach((t,i)=>{const r=R(i),x=X(i),on=i<=cur;
+  if(cur!==beadLast){if(cur>beadLast)beadT=now;beadLast=cur}const bk=Math.min(1,(now-beadT)/600);
+  TIERS.forEach((t,i)=>{const r=R(i)*(i===cur&&bk<1?1+.6*Math.sin(bk*Math.PI)*(1-bk):1),x=X(i),on=i<=cur;
+    if(i===cur&&bk<1){ctx.globalAlpha=1-bk;ctx.lineWidth=3;ctx.strokeStyle='#efe3c4';ctx.beginPath();ctx.arc(x,y,r+6+bk*22,0,7);ctx.stroke();ctx.globalAlpha=1}
     if(i===cur){ctx.beginPath();ctx.arc(x,y,r+5.5,0,7);ctx.fillStyle='#000';ctx.fill();ctx.beginPath();ctx.arc(x,y,r+3.5+Math.abs(Math.sin(now/300)),0,7);ctx.fillStyle='#efe3c4';ctx.fill()}
     ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle=on?hex(t.c):i<=pk?'#3a2a2a':'#151213';ctx.fill();ctx.lineWidth=2.5;ctx.strokeStyle='#000';ctx.stroke();
     if(!on){ctx.beginPath();ctx.arc(x,y,r*.4,0,7);ctx.fillStyle=hex(t.c);ctx.globalAlpha=.45;ctx.fill();ctx.globalAlpha=1}
@@ -105,6 +108,8 @@ function drawHUD(now){
   // castle HP (bottom): heart + square bar; cracks and flicker when low
   {const bw=Math.min(cw-90,330),bx=(cw-bw)/2+10,by=ch-40-PF.safeBottom(),f=Math.max(0,hp/HPM()),low=hp<30;
    ctx.fillStyle='#000';ctx.fillRect(bx-3,by-3,bw+6,26);ctx.fillStyle='#2a0c0a';ctx.fillRect(bx,by,bw,20);
+   if(hp>=hpLag||state!=='play')hpLag=hp;else hpLag=Math.max(hp,hpLag-HPM()*.005);const lf=Math.max(0,hpLag/HPM());
+   if(lf>f){ctx.fillStyle='#efe3c4';ctx.fillRect(bx+bw*f,by,bw*(lf-f),20)}
    if(f>0){ctx.globalAlpha=low?.65+.35*Math.sin(now/90):1;ctx.fillStyle='#b8301e';ctx.fillRect(bx,by,(bw)*f,20);ctx.fillStyle='#e0603e';ctx.fillRect(bx,by,bw*f,4);ctx.globalAlpha=1}
    ctx.fillStyle='#000';for(let i=1;i<10;i++)ctx.fillRect(bx+bw*i/10-1,by+12,2,8);
    if(low){ctx.strokeStyle='#000';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(bx+bw*.2,by);ctx.lineTo(bx+bw*.23,by+9);ctx.lineTo(bx+bw*.19,by+20);ctx.moveTo(bx+bw*.55,by);ctx.lineTo(bx+bw*.52,by+11);ctx.stroke()}
@@ -117,32 +122,7 @@ function drawToast(now){const a=now-toastAt;if(a>1600)return;const al=Math.min(1
   txt(toastMsg,0,1,18,'#141114');ctx.restore()}
 
 // ---------- menu ----------
-// rule icons: black ink + bone + blood red only
-function inkBlob(x,y,r,eye){ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle='#1a1416';ctx.fill();ctx.lineWidth=2.5;ctx.strokeStyle='#000';ctx.stroke();
-  if(eye){ctx.beginPath();ctx.arc(x+r*.15,y-r*.1,r*.38,0,7);ctx.fillStyle='#efe3c4';ctx.fill();ctx.beginPath();ctx.arc(x+r*.22,y-r*.1,r*.16,0,7);ctx.fillStyle='#b3261e';ctx.fill()}}
-function ruleIcon(k,x,y){ctx.save();ctx.translate(x,y);ctx.lineCap='round';ctx.lineJoin='round';
-  if(k===0){inkBlob(-6,4,13,1);ctx.strokeStyle='#000';ctx.lineWidth=7;ctx.beginPath();ctx.moveTo(-26,16);ctx.lineTo(22,-14);ctx.stroke();ctx.strokeStyle='#efe3c4';ctx.lineWidth=3.5;ctx.stroke();
-    ctx.fillStyle='#b3261e';for(const[a,b]of[[-16,-10],[10,14],[-20,18]]){ctx.beginPath();ctx.arc(a,b,2.5,0,7);ctx.fill()}}
-  if(k===1){const path=()=>{ctx.beginPath();ctx.moveTo(-26,-6);ctx.bezierCurveTo(-12,14,4,14,10,2);ctx.quadraticCurveTo(16,-10,26,-2)};
-    ctx.strokeStyle='#000';ctx.lineWidth=8;path();ctx.stroke();ctx.strokeStyle='#5a1a12';ctx.lineWidth=4;path();ctx.stroke();
-    ctx.fillStyle='#efe3c4';ctx.strokeStyle='#000';ctx.lineWidth=1.5;for(const[a,b,r]of[[-18,4,-.5],[-4,10,.3],[12,-2,-.8],[22,-4,.6]]){ctx.save();ctx.translate(a,b);ctx.rotate(r);ctx.beginPath();ctx.moveTo(-3,0);ctx.lineTo(0,-8);ctx.lineTo(3,0);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore()}}
-  if(k===2){inkBlob(-20,4,8,1);inkBlob(-4,4,8,1);ctx.fillStyle='#b3261e';ctx.font=F(14,'B');ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('→',7,4);inkBlob(20,2,12,1)}
-  ctx.restore()}
-function drawMenu(now){
-  dim(.35);const pw=Math.min(cw-32,380),px=(cw-pw)/2,bob=Math.sin(now/600)*4;
-  ctx.save();const tg='#efe3c4';
-  ctx.font=F(Math.min(64,cw/6.2));ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
-  ctx.lineWidth=14;ctx.strokeStyle='#000';ctx.strokeText('夜魇防线',cw/2,ch*.15+bob);ctx.fillStyle='#b3261e';ctx.fillText('夜魇防线',cw/2+4,ch*.15+bob+5);ctx.fillStyle=tg;ctx.fillText('夜魇防线',cw/2,ch*.15+bob);ctx.restore();
-  txt('喂大最强的夜魇，再亲手斩了它',cw/2,ch*.15+48+bob,15,'#cdbf9f','center',4);
-  const rules=['上方挥刃 · 斩杀','下方画线 · 荆棘','同级相撞 · 合体'];
-  const rh=rules.map(()=>58),ph=rh.reduce((a,b)=>a+b,0)+32,py=ch*.27;
-  panel(px,py,pw,ph);let y=py+14;
-  rules.forEach((r,i)=>{ruleIcon(i,px+52,y+rh[i]/2+3);txt(r,px+96,y+rh[i]/2+4,20,'#efe3c4','left',3);y+=rh[i]});
-  const bw=Math.min(240,pw-40);
-  button('snd',cw-12-52,10+PF.safeTop(),52,50,'',{...BTN.ghost,icon:(x,y)=>icoSound(x,y,SND.on),on:()=>SND.toggle()});
-  if(best)txt('最快 '+fmt(best),cw/2,py+ph+124,16,'#c8bca0','center',4);
-  button('start',cw/2-bw/2,py+ph+28,bw,66,'开始游戏',{glow:true,size:24,on:start});
-}
+// the home page (drawMenu) lives in guide.js with the how-to-play cards
 
 // ---------- pick one of three animals ----------
 let pick=null;
@@ -162,7 +142,7 @@ function clampLines(s,maxW,size,n){const L=wrap(s,maxW,size);if(L.length<=n)retu
 function drawPick(now){
   dim(.6);const pw=Math.min(cw-24,400),px=(cw-pw)/2,iw=pw-36,n=pick.opts.length;
   const st=PF.safeTop(),avail=ch-st-PF.safeBottom()-24,chh=Math.max(150,Math.min(176,(avail-110)/n-14)),total=88+n*(chh+14)+8,py=st+Math.max(12,(avail-total)/2);
-  panel(px,py+22,pw,total-22);ribbon(cw/2,py,Math.min(260,pw-60),pick.first?'选一个开局伙伴':'新阶段：'+TIERS[stage].n);
+  panel(px,py+22,pw,total-22);ribbon(cw/2,py,Math.min(260,pw-60),'伙伴召集');
   let y=py+86;
   pick.opts.forEach((o,i)=>{const k=o.k,d=PETDEF[k],acts=petActs(k),e=ease((now-pick.t)/380-i*.12),x=px+16+(1-e)*60;
     ctx.globalAlpha=Math.max(0,Math.min(1,e));
@@ -206,69 +186,93 @@ function drawPause(now){
 function openOv(name){if(state==='pick'||state==='over'||state==='won'||(state==='menu'&&name!=='tune'))return;selNode=null;
   if(ov){ov=name;return}prevState=state;if(state==='play')state='pause';ov=name;scrollY=0;ovT=performance.now()}
 function closeOv(){ov=null;if(prevState==='play')state='play';else if(prevState==='menu')state='menu'}
-// ---- blessing tree geometry: 4 spiral arms of nodes around the moon seed ----
-const SR0=24;   // moon edge, where every arm's path starts
-const armR=j=>58+j*21;
-function spiralPt(i,r){const th=i*Math.PI/2+(r-58)/21*.47-Math.PI/2;return{x:Math.cos(th)*r,y:Math.sin(th)*r}}
-function nodePos(i,j){return spiralPt(i,armR(j))}
-function spiralPath(i,r0,r1){ctx.beginPath();const n=Math.max(2,Math.ceil(Math.abs(r1-r0)/2));for(let t=0;t<=n;t++){const p=spiralPt(i,r0+(r1-r0)*t/n);t?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y)}}
-// lighting a node sends light from the moon along its arm, segment by segment, to that node
+// ---- blessing tree geometry (jinhao 2026-12-05): 4 spiral arms round the moon seed; each arm branches 1 → 2 → 4 (7 nodes).
+// Node j of an arm is in heap order: its parent is j-1>>1 (0 = root, 1-2 forks, 3-6 leaves). Edges curl outward in polar space, so the arms still read as a spiral.
+const SR0=24,TR=[66,118,172],TSP=[[0],[-.34,.34],[-.52,-.17,.17,.52]];   // moon edge; ring radii; angular offset of each node in its ring
+const tDepth=j=>j<1?0:j<3?1:2,tPar=j=>j?(j-1)>>1:-1;
+const twist=r=>(r-TR[0])/52*.62;
+function tPol(i,j){if(j<0)return{r:SR0,th:i*Math.PI/2-Math.PI/2-.55};const d=tDepth(j),r=TR[d],k=j-(d?(1<<d)-1:0);return{r,th:i*Math.PI/2-Math.PI/2+twist(r)+TSP[d][k]}}
+function nodePos(i,j){const p=tPol(i,j);return{x:Math.cos(p.th)*p.r,y:Math.sin(p.th)*p.r}}
+const armR=j=>TR[tDepth(j)];
+// points of the edge into node j (from its parent, or from the moon for the root), polar interpolation = a curling branch
+function edgePts(i,j){const a=tPol(i,tPar(j)),b=tPol(i,j),n=14,o=[];for(let t=0;t<=n;t++){const u=t/n,e=u*u*(3-2*u),r=a.r+(b.r-a.r)*u,th=a.th+(b.th-a.th)*e;o.push({x:Math.cos(th)*r,y:Math.sin(th)*r})}return o}
+function chainPts(i,j){const c=[];for(let k=j;k>=0;k=tPar(k))c.unshift(k);let o=[];c.forEach((k,n)=>{const e=edgePts(i,k);o=o.concat(n?e.slice(1):e)});return o}
+function polyPath(pts,f){ctx.beginPath();if(f==null)f=1;let L=0;const seg=[];for(let k=1;k<pts.length;k++){const d=Math.hypot(pts[k].x-pts[k-1].x,pts[k].y-pts[k-1].y);seg.push(d);L+=d}
+  let left=L*f;ctx.moveTo(pts[0].x,pts[0].y);let end=pts[0];for(let k=1;k<pts.length&&left>0;k++){const d=seg[k-1];if(d<=left){ctx.lineTo(pts[k].x,pts[k].y);end=pts[k];left-=d}else{const u=left/d;end={x:pts[k-1].x+(pts[k].x-pts[k-1].x)*u,y:pts[k-1].y+(pts[k].y-pts[k-1].y)*u};ctx.lineTo(end.x,end.y);left=0}}return end}
+// lighting a node sends light from the moon along the chain of branches to that node
 const litFx={},LIT_SEG=190;
-function litDur(id){const a=armOf(id);return (a?a.nodes.indexOf(id)+1:1)*LIT_SEG}
+function litDur(id){const a=armOf(id);return (a?tDepth(a.nodes.indexOf(id))+1:1)*LIT_SEG}
 const outQ=t=>1-Math.pow(1-Math.min(1,Math.max(0,t)),2);
-const armVis=a=>Math.min(a.nodes.filter(id=>lit.has(id)).length,a.nodes.length-1);   // index of the last node shown on an arm
+const nodeVis=(a,j)=>j===0||lit.has(a.nodes[tPar(j)]);   // a node shows once its parent is lit
+const armVis=a=>a.nodes.reduce((m,id,j)=>nodeVis(a,j)?Math.max(m,tDepth(j)):m,0);   // deepest ring shown on an arm
 function drawSpiral(cx,cy,S,mode,now){
-  {const rv=Math.max(...ARMS.map(a=>armR(armVis(a))));S*=Math.min(1.8,Math.max(1,232/(rv+46)))}   // zoom in while the tree is still small
+  {const rv=Math.max(...ARMS.map(a=>TR[armVis(a)]));S*=Math.min(1.8,Math.max(1,232/(rv+46)))}   // zoom in while the tree is still small
   const act=mode==='free'||(mode==='spend'&&pts>0);
   ctx.save();ctx.translate(cx,cy);ctx.scale(S,S);ctx.lineCap='round';ctx.lineJoin='round';
   let moonFlash=0;
   ARMS.forEach((a,i)=>{
-    // only lit nodes and the next one to unlock are shown; the rest of the arm stays hidden (jinhao)
-    const N=a.nodes.length,k=a.nodes.filter(id=>lit.has(id)).length,rMax=armR(Math.min(k,N-1));
-    // the live animation on this arm, if a node was just lit
     let fj=-1,fp=1;a.nodes.forEach((id,j)=>{const t0=litFx[id];if(t0!=null&&lit.has(id)){const p=(now-t0)/litDur(id);if(p<1.6){fj=j;fp=p}}});
     const anim=fj>=0&&fp<1;
-    // dark groove up to the next node
-    spiralPath(i,SR0,rMax);ctx.strokeStyle='rgba(0,0,0,.55)';ctx.lineWidth=11;ctx.stroke();
-    spiralPath(i,SR0,rMax);ctx.strokeStyle=a.col;ctx.globalAlpha=.24;ctx.lineWidth=3;ctx.stroke();ctx.globalAlpha=1;
-    // steady lit path: moon to the farthest lit node (the one being lit joins when the light arrives)
-    const kSteady=anim?fj:k;
-    if(kSteady>0){const rE=armR(kSteady-1);
-      ctx.save();ctx.shadowColor=a.col;ctx.shadowBlur=12;spiralPath(i,SR0,rE);ctx.strokeStyle=a.col;ctx.lineWidth=6;ctx.globalAlpha=anim?.7:1;ctx.stroke();ctx.restore();
-      spiralPath(i,SR0,rE);ctx.strokeStyle='rgba(239,227,196,.55)';ctx.lineWidth=1.5;ctx.stroke()}
-    if(anim){
-      // light travels out from the moon; each segment flares as the head passes
-      const rT=armR(fj),rH=SR0+(rT-SR0)*outQ(fp);
-      ctx.save();ctx.shadowColor=a.col;ctx.shadowBlur=22;spiralPath(i,SR0,rH);ctx.strokeStyle=a.col;ctx.lineWidth=8;ctx.stroke();ctx.restore();
-      spiralPath(i,Math.max(SR0,rH-60),rH);ctx.strokeStyle='#fff8e6';ctx.lineWidth=3.5;ctx.stroke();
-      const h=spiralPt(i,rH);ctx.save();ctx.shadowColor='#fff';ctx.shadowBlur=24;ctx.beginPath();ctx.arc(h.x,h.y,7,0,7);ctx.fillStyle='#fff8e6';ctx.fill();ctx.restore();
-      if(fp<.25)moonFlash=Math.max(moonFlash,1-fp/.25);
-    }
+    // dark grooves into every shown node
+    a.nodes.forEach((id,j)=>{if(!nodeVis(a,j))return;const e=edgePts(i,j);polyPath(e);ctx.strokeStyle='rgba(0,0,0,.55)';ctx.lineWidth=11;ctx.stroke();polyPath(e);ctx.strokeStyle=a.col;ctx.globalAlpha=.24;ctx.lineWidth=3;ctx.stroke();ctx.globalAlpha=1});
+    // steady lit branches (the one being lit joins when the light arrives)
+    a.nodes.forEach((id,j)=>{if(!lit.has(id)||(anim&&j===fj))return;const e=edgePts(i,j);
+      ctx.save();ctx.shadowColor=a.col;ctx.shadowBlur=12;polyPath(e);ctx.strokeStyle=a.col;ctx.lineWidth=6;ctx.globalAlpha=anim?.7:1;ctx.stroke();ctx.restore();
+      polyPath(e);ctx.strokeStyle='rgba(239,227,196,.55)';ctx.lineWidth=1.5;ctx.stroke()});
+    if(anim){const c=chainPts(i,fj),f=outQ(fp);
+      ctx.save();ctx.shadowColor=a.col;ctx.shadowBlur=22;const h=polyPath(c,f);ctx.strokeStyle=a.col;ctx.lineWidth=8;ctx.stroke();ctx.restore();
+      ctx.save();ctx.shadowColor='#fff';ctx.shadowBlur=24;ctx.beginPath();ctx.arc(h.x,h.y,7,0,7);ctx.fillStyle='#fff8e6';ctx.fill();ctx.restore();
+      if(fp<.25)moonFlash=Math.max(moonFlash,1-fp/.25)}
     a._fx={fj,fp,anim};
   });
   // moon seed
   if(moonFlash){ctx.save();ctx.globalAlpha=moonFlash;ctx.shadowColor='#fff8e6';ctx.shadowBlur=30;ctx.beginPath();ctx.arc(0,0,30,0,7);ctx.fillStyle='#efe3c455';ctx.fill();ctx.restore()}
-  ctx.beginPath();ctx.arc(0,0,24,0,7);ctx.fillStyle='#efe3c433';ctx.fill();ctx.beginPath();ctx.arc(0,0,18,0,7);ctx.fillStyle='#efe3c4';ctx.fill();txt('月',0,1,16,'#000000');
-  ARMS.forEach((a,i)=>{const fx=a._fx,vis=armVis(a);a.nodes.forEach((id,j)=>{if(j>vis)return;const q=nodePos(i,j),av=canLight(id),c=CMAP[id],sel=selNode===id,hot=av&&act;
+  moonSeal(now);
+  ARMS.forEach((a,i)=>{const fx=a._fx;a.nodes.forEach((id,j)=>{if(!nodeVis(a,j))return;const q=nodePos(i,j),av=canLight(id),c=CMAP[id],sel=selNode===id,hot=av&&act;
     // while the light is still on its way, the target node is drawn as not yet lit
     const pending=fx.anim&&j===fx.fj,on=lit.has(id)&&!pending;
-    let pass=0;if(fx.anim&&j<fx.fj){const rH=SR0+(armR(fx.fj)-SR0)*outQ(fx.fp),d=rH-armR(j);if(d>=0&&d<30)pass=1-d/30}
+    let pass=0;if(fx.anim&&j!==fx.fj){let anc=0;for(let k=tPar(fx.fj);k>=0;k=tPar(k))if(k===j)anc=1;if(anc){const pr=outQ(fx.fp)*(tDepth(fx.fj)+1)-(tDepth(j)+1);if(pr>=-.05&&pr<.3)pass=1-Math.abs(pr)/.3}}
     if(on){const pop=(!fx.anim&&j===fx.fj&&fx.fp<1.6)?1-(fx.fp-1)/.6:0;
       if(pop>0){ctx.beginPath();ctx.arc(q.x,q.y,12+28*(1-pop),0,7);ctx.strokeStyle=a.col;ctx.globalAlpha=pop;ctx.lineWidth=4;ctx.stroke();ctx.globalAlpha=1}
       const R=12*(1+.35*pop+.25*pass);
-      const star=()=>{ctx.beginPath();for(let k=0;k<10;k++){const an=-Math.PI/2+k*Math.PI/5,rk=k%2?R*.48:R*1.25;ctx.lineTo(q.x+Math.cos(an)*rk,q.y+Math.sin(an)*rk)}ctx.closePath()};
-      ctx.save();if(pop>0||pass>0){ctx.shadowColor=a.col;ctx.shadowBlur=20}star();ctx.fillStyle=a.col;ctx.fill();ctx.restore();
-      star();ctx.lineWidth=2.5;ctx.lineJoin='round';ctx.strokeStyle='#000';ctx.stroke();
-      ctx.beginPath();ctx.arc(q.x-R*.18,q.y-R*.2,R*.16,0,7);ctx.fillStyle='#efe3c4';ctx.fill();
+      const sg=sigil(i,a.col,'on'),D=R*3.3;ctx.save();if(pop>0||pass>0){ctx.shadowColor=a.col;ctx.shadowBlur=20}ctx.drawImage(sg,q.x-D/2,q.y-D/2,D,D);ctx.restore();   // lit: a carved star seal in the arm's colour
     }
-    else if(hot||pending){const R=(pending?8+4*fx.fp:9+Math.abs(Math.sin(now/260))*2.5);ctx.beginPath();ctx.arc(q.x,q.y,R,0,7);ctx.lineWidth=6;ctx.strokeStyle='#000';ctx.stroke();ctx.lineWidth=3;ctx.strokeStyle=a.col;ctx.stroke();
-      ctx.beginPath();ctx.arc(q.x,q.y,3.5,0,7);ctx.fillStyle=a.col;ctx.fill()}   // can be lit: a pulsing thorn ring
-    else{ctx.beginPath();ctx.arc(q.x,q.y,Math.max(3.5,5/S),0,7);ctx.fillStyle='#000';ctx.fill();ctx.beginPath();ctx.arc(q.x,q.y,Math.max(2.5,3.6/S),0,7);ctx.fillStyle='#6a5e52';ctx.fill()}   // locked: a plain seed, no name
+    else if(hot||pending){const R=pending?11+3*fx.fp:11+Math.abs(Math.sin(now/260))*2,sg=sigil(i,a.col,'can'),D=R*3;ctx.drawImage(sg,q.x-D/2,q.y-D/2,D,D)}   // can be lit: a dark seal, thorn-ringed, pulsing
+    else{const r=Math.max(4,5.5/S);ctx.save();ctx.translate(q.x,q.y);ctx.rotate(Math.PI/4);ctx.fillStyle='#000';ctx.fillRect(-r,-r,r*2,r*2);ctx.fillStyle='#4a3f38';ctx.fillRect(-r*.55,-r*.55,r*1.1,r*1.1);ctx.fillStyle='#8a7a66';ctx.fillRect(-r*.55,-r*.55,r*.5,r*.5);ctx.restore()}   // locked: a plain iron nail head, no name
     if(sel){ctx.beginPath();ctx.arc(q.x,q.y,on?19:15,0,7);ctx.strokeStyle='#efe3c4';ctx.lineWidth=2.5/S+1;ctx.stroke()}})});
   ctx.restore();
   // one tap area for the whole tree: the nearest node within 34px wins, so every node gets a >=44px target
-  const R=232*S;hit('tree',cx-R,cy-R,R*2,R*2,{on:()=>{let best=null,bd=34;ARMS.forEach((a,i)=>a.nodes.forEach((id,j)=>{if(j>armVis(a))return;const q=nodePos(i,j),d=Math.hypot(cx+q.x*S-tapPt.x,cy+q.y*S-tapPt.y);if(d<bd){bd=d;best=id}}));if(best)selNode=best}});
+  const R=232*S;hit('tree',cx-R,cy-R,R*2,R*2,{on:()=>{let best=null,bd=34;ARMS.forEach((a,i)=>a.nodes.forEach((id,j)=>{if(!nodeVis(a,j))return;const q=nodePos(i,j),d=Math.hypot(cx+q.x*S-tapPt.x,cy+q.y*S-tapPt.y);if(d<bd){bd=d;best=id}}));if(best)selNode=best}});
 }
+// ---- blessing art: centre moon seal and node seals (hand-drawn look, cached sprites) ----
+// glyph per arm: 斩 a blade, 棘 a thorn sprig, 愈 a sprout, 魇 an eye
+function sigGlyph(g,i,r,col){g.save();g.lineJoin='round';g.lineCap='round';g.lineWidth=r*.16;g.strokeStyle='#000';g.fillStyle=col;
+  const P=pts=>{g.beginPath();pts.forEach(([x,y],k)=>k?g.lineTo(x*r,y*r):g.moveTo(x*r,y*r));g.closePath();g.fill();g.stroke()};
+  if(i===0){P([[-.55,.55],[.45,-.6],[.6,-.62],[.58,-.45],[-.45,.62]]);P([[-.62,.3],[-.3,.62],[-.38,.7],[-.7,.38]])}
+  else if(i===1){g.beginPath();g.moveTo(-.1*r,.7*r);g.quadraticCurveTo(.25*r,0,-.05*r,-.7*r);g.lineWidth=r*.34;g.stroke();g.lineWidth=r*.16;g.strokeStyle=col;g.stroke();g.strokeStyle='#000';
+    for(const[x,y,d]of[[.05,.35,1],[.08,-.05,-1],[.02,-.4,1]])P([[x,y-.1],[x+d*.45,y-.05],[x,y+.1]])}
+  else if(i===2){g.beginPath();g.moveTo(0,.7*r);g.lineTo(0,-.1*r);g.lineWidth=r*.3;g.stroke();g.lineWidth=r*.14;g.strokeStyle=col;g.stroke();g.strokeStyle='#000';g.lineWidth=r*.16;
+    P([[0,-.05],[-.6,-.35],[-.55,-.72],[-.15,-.55]]);P([[0,-.05],[.6,-.4],[.5,-.75],[.12,-.6]])}
+  else{P([[-.72,0],[-.3,-.42],[.3,-.42],[.72,0],[.3,.42],[-.3,.42]]);g.beginPath();g.ellipse(0,0,r*.14,r*.36,0,0,7);g.fillStyle='#000';g.fill()}
+  g.restore()}
+const SIG={};
+function sigil(i,col,st){const key=i+st;if(SIG[key])return SIG[key];const N=96,cv=PF.canvas(N,N),g=cv.getContext('2d'),r=N*.36;g.translate(N/2,N/2);
+  const star=(k)=>{g.beginPath();for(let j=0;j<16;j++){const an=-Math.PI/2+j*Math.PI/8,rk=j%2?r*.62*k:r*(j%4?1.02:1.18)*k;g.lineTo(Math.cos(an)*rk,Math.sin(an)*rk)}g.closePath()};
+  if(st==='on'){star(1);g.fillStyle=col;g.fill();
+    g.save();star(1);g.clip();g.fillStyle='#0b0708';g.beginPath();g.moveTo(r*.15,-r*1.3);g.lineTo(r*.3,-r*.2);g.lineTo(r*.05,r*.1);g.lineTo(r*.35,r*.35);g.lineTo(-r*.4,r*1.3);g.lineTo(r*1.4,r*1.4);g.lineTo(r*1.4,-r*1.3);g.closePath();g.globalAlpha=.3;g.fill();g.restore();
+    star(1);g.lineWidth=N*.05;g.strokeStyle='#000';g.lineJoin='miter';g.stroke();
+    g.beginPath();g.arc(0,0,r*.5,0,7);g.fillStyle='#1a1214';g.fill();g.lineWidth=N*.03;g.stroke();sigGlyph(g,i,r*.46,'#efe3c4')}
+  else{for(let j=0;j<10;j++){const an=j/10*Math.PI*2;g.save();g.rotate(an);g.beginPath();g.moveTo(-r*.12,-r*.78);g.lineTo(0,-r*1.2);g.lineTo(r*.12,-r*.78);g.closePath();g.fillStyle='#000';g.fill();g.restore()}
+    g.beginPath();g.arc(0,0,r*.82,0,7);g.fillStyle='#1e181a';g.fill();g.lineWidth=N*.07;g.strokeStyle='#000';g.stroke();g.lineWidth=N*.035;g.strokeStyle=col;g.stroke();
+    g.globalAlpha=.75;sigGlyph(g,i,r*.5,col)}
+  return SIG[key]=cv}
+// the tree's heart: a bone moon with a hard black crescent shadow inside a ring of thorns
+function moonSeal(now){ctx.save();ctx.rotate(now/9000);ctx.beginPath();for(let j=0;j<24;j++){const an=j/24*Math.PI*2,rk=j%2?22:29;ctx.lineTo(Math.cos(an)*rk,Math.sin(an)*rk)}ctx.closePath();ctx.fillStyle='#000';ctx.fill();ctx.restore();
+  ctx.beginPath();ctx.arc(0,0,19,0,7);ctx.fillStyle='#e8dcc0';ctx.fill();
+  ctx.save();ctx.beginPath();ctx.arc(0,0,19,0,7);ctx.clip();ctx.beginPath();ctx.arc(7,-4,17,0,7);ctx.fillStyle='#0b0708';ctx.fill();
+  ctx.fillStyle='rgba(120,100,80,.5)';for(const[x,y,r]of[[-9,5,3],[-4,-9,2],[-12,-3,1.6]]){ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill()}ctx.restore();
+  ctx.beginPath();ctx.arc(0,0,19,0,7);ctx.lineWidth=3;ctx.strokeStyle='#000';ctx.stroke();
+  ctx.beginPath();ctx.moveTo(13,6);ctx.lineTo(17,10);ctx.lineTo(13,14);ctx.lineTo(9,10);ctx.closePath();ctx.fillStyle='#b3261e';ctx.fill();ctx.lineWidth=1.5;ctx.stroke()}
 function nodeInfo(x,y,w,h,mode,hint){
   const id=selNode,c=id&&CMAP[id],a=id&&armOf(id),bw=mode==='view'?0:124;
   if(!c)return;
@@ -343,7 +347,6 @@ function drawTune(now){
   if(tab==='num'){
     for(const[k,n,mi,ma,st]of SL){txt(n,bx+14,y+20,14,'#efe3c4','left');txt(String(P[k]),bx+bw-14,y+20,14,'#e0a63a','right');
       slider('s'+k,bx+118,y+20,bw-118-64,k,mi,ma,st,'tune');y+=44}
-    button('devPt',bx+14,y+8,bw-28,48,'开发：+1 祝福点',{...BTN.purple,size:15,scrollKey:'tune',on:()=>{pts++;toast('祝福点 +1')}});y+=64;
   }else if(tab==='pet'){
     for(const k of PK){const d=PETDEF[k],n=pn(k),L=pl(k),off=state==='menu';
       critter(ctx,bx+34,y+36,14,k,1);
@@ -359,7 +362,7 @@ function drawTune(now){
   }
   CLIP=null;const contentH=y+scrollY-by;
 scrollY=Math.max(0,Math.min(scrollY,contentH-bh));scrollHint(bx,by,bw,bh,contentH);ctx.restore();
-  button('resetP',16,ch-70,(cw-44)/2,56,tab==='num'?'恢复默认':tab==='pet'?'清空伙伴':'+1 祝福点',{...BTN.ghost,size:16,on:()=>{if(tab==='bless'){pts++;toast('祝福点 +1');return}if(tab==='num')Object.assign(P,DEF);else{clearPets();hp=Math.min(hp,HPM());charge=Math.min(charge,CAP())}}});
+  if(tab!=='bless')button('resetP',16,ch-70,(cw-44)/2,56,tab==='num'?'恢复默认':'清空伙伴',{...BTN.ghost,size:16,on:()=>{if(tab==='num')Object.assign(P,DEF);else{clearPets();hp=Math.min(hp,HPM());charge=Math.min(charge,CAP())}}});
   button('closeP',28+(cw-44)/2,ch-70,(cw-44)/2,56,'关闭',{...BTN.ghost,size:18,on:closeOv});
 }
 function drawUI(now){
