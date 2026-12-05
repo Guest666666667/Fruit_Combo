@@ -184,21 +184,22 @@ function critter(c,x,y,s,k,face,A){
   c.restore();
 }
 // soft bone backlight + ground shadow so companions read against the dark field
-function petHalo(x,y,r,ground){const g=ctx.createRadialGradient(x,y,r*.2,x,y,r);g.addColorStop(0,'rgba(239,227,196,.28)');g.addColorStop(1,'rgba(239,227,196,0)');ctx.fillStyle=g;ctx.fillRect(x-r,y-r,r*2,r*2);
-  if(ground!=null){ctx.fillStyle='rgba(0,0,0,.45)';ctx.beginPath();ctx.ellipse(x,ground,r*.55,r*.12,0,0,7);ctx.fill()}}
+function petHalo(x,y,r,ground){if(ground!=null){ctx.fillStyle='rgba(0,0,0,.35)';ctx.beginPath();ctx.ellipse(x,ground,r*.5,r*.1,0,0,7);ctx.fill()}}
 // per-pet animation bookkeeping (smoothed screen velocity, action timers); reads pet state only
 function petAnim(e,q,now){const t=now/1000,a=e._a||(e._a={lx:q.x,ly:q.y,lt:t,vx:0,vy:0,act:-9,ph:e.ph||0});const dt=Math.max(1e-3,t-a.lt);
   a.vx+=((q.x-a.lx)/dt-a.vx)*Math.min(1,dt*10);a.vy+=((q.y-a.ly)/dt-a.vy)*Math.min(1,dt*10);a.lx=q.x;a.ly=q.y;a.lt=t;return a}
-// sticker look: draw a companion offscreen, then stamp a bone-white silhouette around it so it pops on the dark field
+// background-layer look (jinhao): companions are muted so the player's monsters stay the focus.
+// Draw offscreen, wash it with dusk ink (desaturated, darker), add a thin cold rim, and draw slightly see-through.
 const STK={};
-function sticker(key,x,y,R,draw,col){const S=Math.ceil(R*2+10),d=dpr||1,W=Math.ceil(S*d);let k=STK[key];
+function sticker(key,x,y,R,draw){const S=Math.ceil(R*2+10),d=dpr||1,W=Math.ceil(S*d);let k=STK[key];
   if(!k||k.a.width<W){k=STK[key]={a:PF.canvas(W,W),b:PF.canvas(W,W)}}const A=k.a.getContext('2d'),B=k.b.getContext('2d');
-  A.setTransform(1,0,0,1,0,0);A.clearRect(0,0,k.a.width,k.a.height);A.setTransform(d,0,0,d,S/2*d,S/2*d);draw(A);
-  B.setTransform(1,0,0,1,0,0);B.globalCompositeOperation='source-over';B.clearRect(0,0,k.b.width,k.b.height);B.drawImage(k.a,0,0);B.globalCompositeOperation='source-in';B.fillStyle=col||'#efe3c4';B.fillRect(0,0,k.b.width,k.b.height);B.globalCompositeOperation='source-over';
-  for(let i=0;i<8;i++){const an=i*Math.PI/4;ctx.drawImage(k.b,0,0,W,W,x-S/2+Math.cos(an)*3,y-S/2+Math.sin(an)*3,S,S)}
-  ctx.drawImage(k.a,0,0,W,W,x-S/2,y-S/2,S,S)}
-function impact(x,y,p){const r=10+22*p;ctx.save();ctx.globalAlpha=1-p*.8;ctx.translate(x,y);ctx.rotate(p*.6);ctx.beginPath();for(let i=0;i<16;i++){const an=i*Math.PI/8,rk=i%2?r*.45:r;ctx.lineTo(Math.cos(an)*rk,Math.sin(an)*rk)}ctx.closePath();
-  ctx.fillStyle='#efe3c4';ctx.fill();ctx.lineWidth=3;ctx.strokeStyle='#000';ctx.stroke();ctx.beginPath();ctx.arc(0,0,r*.3,0,7);ctx.fillStyle='#c8241a';ctx.fill();ctx.restore()}
+  A.setTransform(1,0,0,1,0,0);A.globalCompositeOperation='source-over';A.clearRect(0,0,k.a.width,k.a.height);A.setTransform(d,0,0,d,S/2*d,S/2*d);draw(A);
+  A.setTransform(1,0,0,1,0,0);A.globalCompositeOperation='source-atop';A.fillStyle='rgba(28,34,40,.58)';A.fillRect(0,0,k.a.width,k.a.height);A.globalCompositeOperation='source-over';
+  B.setTransform(1,0,0,1,0,0);B.globalCompositeOperation='source-over';B.clearRect(0,0,k.b.width,k.b.height);B.drawImage(k.a,0,0);B.globalCompositeOperation='source-in';B.fillStyle='#4a5a5e';B.fillRect(0,0,k.b.width,k.b.height);B.globalCompositeOperation='source-over';
+  ctx.save();ctx.globalAlpha=.88;for(let i=0;i<4;i++){const an=i*Math.PI/2+Math.PI/4;ctx.drawImage(k.b,0,0,W,W,x-S/2+Math.cos(an)*1.4,y-S/2+Math.sin(an)*1.4,S,S)}
+  ctx.drawImage(k.a,0,0,W,W,x-S/2,y-S/2,S,S);ctx.restore()}
+function impact(x,y,p){const r=7+12*p;ctx.save();ctx.globalAlpha=(1-p)*.6;ctx.translate(x,y);ctx.rotate(p*.6);ctx.beginPath();for(let i=0;i<16;i++){const an=i*Math.PI/8,rk=i%2?r*.45:r;ctx.lineTo(Math.cos(an)*rk,Math.sin(an)*rk)}ctx.closePath();
+  ctx.fillStyle='#8a9a9a';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#000';ctx.stroke();ctx.restore()}
 function drawPets(now){
   const u=ch/VH,t=now/1000;
   for(const w of webs){const q=toS(w.x,w.y),R2=w.r*u*w.g;ctx.globalAlpha=Math.min(1,w.life/1.5);

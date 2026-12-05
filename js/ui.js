@@ -216,16 +216,19 @@ function spiralPath(i,r0,r1){ctx.beginPath();const n=Math.max(2,Math.ceil(Math.a
 const litFx={},LIT_SEG=190;
 function litDur(id){const a=armOf(id);return (a?a.nodes.indexOf(id)+1:1)*LIT_SEG}
 const outQ=t=>1-Math.pow(1-Math.min(1,Math.max(0,t)),2);
+const armVis=a=>Math.min(a.nodes.filter(id=>lit.has(id)).length,a.nodes.length-1);   // index of the last node shown on an arm
 function drawSpiral(cx,cy,S,mode,now){
+  {const rv=Math.max(...ARMS.map(a=>armR(armVis(a))));S*=Math.min(1.8,Math.max(1,232/(rv+46)))}   // zoom in while the tree is still small
   const act=mode==='free'||(mode==='spend'&&pts>0);
   ctx.save();ctx.translate(cx,cy);ctx.scale(S,S);ctx.lineCap='round';ctx.lineJoin='round';
   let moonFlash=0;
   ARMS.forEach((a,i)=>{
-    const N=a.nodes.length,k=a.nodes.filter(id=>lit.has(id)).length,rMax=armR(N-1);
+    // only lit nodes and the next one to unlock are shown; the rest of the arm stays hidden (jinhao)
+    const N=a.nodes.length,k=a.nodes.filter(id=>lit.has(id)).length,rMax=armR(Math.min(k,N-1));
     // the live animation on this arm, if a node was just lit
     let fj=-1,fp=1;a.nodes.forEach((id,j)=>{const t0=litFx[id];if(t0!=null&&lit.has(id)){const p=(now-t0)/litDur(id);if(p<1.6){fj=j;fp=p}}});
     const anim=fj>=0&&fp<1;
-    // dark groove for the whole arm
+    // dark groove up to the next node
     spiralPath(i,SR0,rMax);ctx.strokeStyle='rgba(0,0,0,.55)';ctx.lineWidth=11;ctx.stroke();
     spiralPath(i,SR0,rMax);ctx.strokeStyle=a.col;ctx.globalAlpha=.24;ctx.lineWidth=3;ctx.stroke();ctx.globalAlpha=1;
     // steady lit path: moon to the farthest lit node (the one being lit joins when the light arrives)
@@ -246,7 +249,7 @@ function drawSpiral(cx,cy,S,mode,now){
   // moon seed
   if(moonFlash){ctx.save();ctx.globalAlpha=moonFlash;ctx.shadowColor='#fff8e6';ctx.shadowBlur=30;ctx.beginPath();ctx.arc(0,0,30,0,7);ctx.fillStyle='#efe3c455';ctx.fill();ctx.restore()}
   ctx.beginPath();ctx.arc(0,0,24,0,7);ctx.fillStyle='#efe3c433';ctx.fill();ctx.beginPath();ctx.arc(0,0,18,0,7);ctx.fillStyle='#efe3c4';ctx.fill();txt('月',0,1,16,'#000000');
-  ARMS.forEach((a,i)=>{const fx=a._fx;a.nodes.forEach((id,j)=>{const q=nodePos(i,j),av=canLight(id),c=CMAP[id],sel=selNode===id,hot=av&&act;
+  ARMS.forEach((a,i)=>{const fx=a._fx,vis=armVis(a);a.nodes.forEach((id,j)=>{if(j>vis)return;const q=nodePos(i,j),av=canLight(id),c=CMAP[id],sel=selNode===id,hot=av&&act;
     // while the light is still on its way, the target node is drawn as not yet lit
     const pending=fx.anim&&j===fx.fj,on=lit.has(id)&&!pending;
     let pass=0;if(fx.anim&&j<fx.fj){const rH=SR0+(armR(fx.fj)-SR0)*outQ(fx.fp),d=rH-armR(j);if(d>=0&&d<30)pass=1-d/30}
@@ -264,7 +267,7 @@ function drawSpiral(cx,cy,S,mode,now){
     if(sel){ctx.beginPath();ctx.arc(q.x,q.y,on?19:15,0,7);ctx.strokeStyle='#efe3c4';ctx.lineWidth=2.5/S+1;ctx.stroke()}})});
   ctx.restore();
   // one tap area for the whole tree: the nearest node within 34px wins, so every node gets a >=44px target
-  const R=232*S;hit('tree',cx-R,cy-R,R*2,R*2,{on:()=>{let best=null,bd=34;ARMS.forEach((a,i)=>a.nodes.forEach((id,j)=>{const q=nodePos(i,j),d=Math.hypot(cx+q.x*S-tapPt.x,cy+q.y*S-tapPt.y);if(d<bd){bd=d;best=id}}));if(best)selNode=best}});
+  const R=232*S;hit('tree',cx-R,cy-R,R*2,R*2,{on:()=>{let best=null,bd=34;ARMS.forEach((a,i)=>a.nodes.forEach((id,j)=>{if(j>armVis(a))return;const q=nodePos(i,j),d=Math.hypot(cx+q.x*S-tapPt.x,cy+q.y*S-tapPt.y);if(d<bd){bd=d;best=id}}));if(best)selNode=best}});
 }
 function nodeInfo(x,y,w,h,mode,hint){
   const id=selNode,c=id&&CMAP[id],a=id&&armOf(id),bw=mode==='view'?0:124;

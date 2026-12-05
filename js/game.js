@@ -22,7 +22,7 @@ function mkHalf(t,x,y,vx,vy,ang){
 }
 function juice(t,x,y,n){
   for(let k=0;k<n&&drops.length<220;k++){
-    const m=new THREE.Mesh(dropGeo,dropMat[t]);m.position.set(x,y,1);scene.add(m);
+    const m=new THREE.Mesh(dropGeo,dropMat[t]);m.position.set(x,y,14);scene.add(m);
     const a=Math.random()*Math.PI*2,s=2+Math.random()*5;
     drops.push({m,x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s+2,life:.5+Math.random()*.3});
   }
@@ -206,7 +206,7 @@ function step(dt){
     if(a.t===b.t&&a.bond!==b&&!boss){
       if(d<rr){join(a,b);continue}
       const mg=P.magnet*M.magnet;if(mg>0&&d<rr*3.2){const k=mg*4/d*dt;a.vx+=dx*k/d;a.vy+=dy*k/d;b.vx-=dx*k/d;b.vy-=dy*k/d}
-    }else if(d<rr){
+    }else if(d<rr&&a.bond===b){   // monsters pass through each other; only a bonded pair keeps side by side
       const nx=dx/d,ny=dy/d,ma=a.r*a.r,mb=b.r*b.r,ov=rr-d;
       a.x-=nx*ov*mb/(ma+mb);a.y-=ny*ov*mb/(ma+mb);b.x+=nx*ov*ma/(ma+mb);b.y+=ny*ov*ma/(ma+mb);
       const rv=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;
@@ -249,7 +249,6 @@ function merge(...fs){
   for(const f of fs){if(f.bond&&!fs.includes(f.bond))f.bond.bond=null;f.bond=null;killFruit(f)}merges++;juice(t,x,y,10);SND.merge(t+1);
   const nf=mkFruit(t+1,x,y,vx,vy*M.pop,true);
   if(t+1>stage&&t+1<TIERS.length-1){stage=t+1;lvl++;pend++;pts++;SND.level(stage)}
-  float(x,y+TIERS[t+1].r+.3,'合体 '+TIERS[t+1].n,'#e0a63a',18+t);
   if(M.mergeHeal){const h=Math.round(M.mergeHeal*(5+t*2)*P.heal);hp=Math.min(HPM(),hp+h);float(x,y-.6,'+'+h+' 城防','#8aa04a',16)}
   if(t+1<TIERS.length-1&&Math.random()<M.dup){mkFruit(t,x+(Math.random()<.5?-1:1)*(TIERS[t].r+TIERS[t+1].r+.1),y,vx,vy+1,true);float(x,y+1.4,'分株','#e0a63a',18)}
   if(pn('firefly')){const R=1.6+.6*pn('firefly'),T=pl('firefly')>=2?2.5:1.5;for(const o of fruits)if(!o.dead&&!o.boss&&Math.hypot(o.x-x,o.y-y)<R+o.r)o.slow=Math.max(o.slow||0,T)}
@@ -260,35 +259,45 @@ function merge(...fs){
 // render
 
 // ---------- monster faces: drawn on the 2D layer over each 3D body ----------
-function drawFaces(now){const u=ch/VH;
-  for(const f of fruits){const o=f.bond;if(!o||f.dead||o.dead||f.id>o.id||!f.m.visible||!o.m.visible)continue;const a=toS(f.x,f.y),b=toS(o.x,o.y),mx=(a.x+b.x)/2,my=(a.y+b.y)/2,ang=Math.atan2(b.y-a.y,b.x-a.x),R=Math.max(f.r,o.r)*u;
-    ctx.save();ctx.translate(mx,my);ctx.rotate(ang);ctx.strokeStyle='#000';ctx.lineWidth=5;for(const s of[-1,0,1]){ctx.beginPath();ctx.moveTo(-10,s*R*.3-6);ctx.lineTo(10,s*R*.3+6);ctx.stroke()}ctx.restore();
-    const py=Math.min(a.y,b.y)-R*1.55-14-2*Math.sin(now/200);for(let i=0;i<3;i++){ctx.beginPath();ctx.arc(mx+(i-1)*17,py,7,0,7);ctx.fillStyle=i<2?'#c8302a':'rgba(0,0,0,.35)';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle=i<2?'#000':'#efe3c4';ctx.stroke()}}
-  for(const f of fruits){if(f.dead||!f.m.visible)continue;const q=toS(f.x,f.y),R=f.r*u*(f.m.scale.x||1),t=f.t,lk=Math.max(-1,Math.min(1,f.vx/6)),bl=(Math.sin(now/900+f.id*7)>.97)?.15:1;
-    ctx.save();ctx.translate(q.x-R*.08,q.y-R*.06);
-    const K='#000',B='#efe3c4';ctx.fillStyle=K;ctx.strokeStyle=K;ctx.lineJoin='round';
+// monsters' order, back to front: bigger tiers (and the boss) behind, older behind newer. 3D z and 2D faces both follow it,
+// so a monster's face can never show through a monster that is in front of it.
+const monsterOrder=()=>fruits.filter(f=>!f.dead).sort((a,b)=>(b.boss?99:b.t)-(a.boss?99:a.t)||a.id-b.id);
+const faceC=PF.canvas(2,2),fctx=faceC.getContext('2d');
+function faceOf(c,f,now,u){const q=toS(f.x,f.y),R=f.r*u*(f.m.scale.x||1),t=f.t,lk=Math.max(-1,Math.min(1,f.vx/6)),bl=(Math.sin(now/900+f.id*7)>.97)?.15:1;
+    c.save();c.translate(q.x-R*.08,q.y-R*.06);
+    const K='#000',B='#efe3c4';c.fillStyle=K;c.strokeStyle=K;c.lineJoin='round';
     // wings on the small fliers, horns on the big ones
-    if(t<=2){const fl=Math.sin(now/70+f.id)*.5;for(const s of[-1,1]){ctx.beginPath();ctx.moveTo(s*R*.85,-R*.1);ctx.quadraticCurveTo(s*R*1.6,-R*(.9+fl),s*R*1.9,-R*(.2+fl*.6));ctx.quadraticCurveTo(s*R*1.45,-R*.05,s*R*1.5,R*.25);ctx.quadraticCurveTo(s*R*1.15,R*.05,s*R*.85,R*.25);ctx.fill()}}
-    if(t===2)for(const s of[-1,1]){ctx.beginPath();ctx.moveTo(s*R*.3,-R*.85);ctx.lineTo(s*R*.62,-R*1.45);ctx.lineTo(s*R*.75,-R*.6);ctx.fill()}
-    if(t===3||t>=5){const hl=t===7?1.9:t===6?1.6:1.25;for(const s of[-1,1]){ctx.beginPath();ctx.moveTo(s*R*.25,-R*.9);ctx.quadraticCurveTo(s*R*.55,-R*hl,s*R*(t>=6?1.05:.7),-R*(hl+.05));ctx.quadraticCurveTo(s*R*.75,-R*1.05,s*R*.7,-R*.68);ctx.fill()}
-      if(t===7){ctx.beginPath();ctx.moveTo(-R*.15,-R*.95);ctx.lineTo(0,-R*1.55);ctx.lineTo(R*.15,-R*.95);ctx.fill()}}
+    if(t<=2){const fl=Math.sin(now/70+f.id)*.5;for(const s of[-1,1]){c.beginPath();c.moveTo(s*R*.85,-R*.1);c.quadraticCurveTo(s*R*1.6,-R*(.9+fl),s*R*1.9,-R*(.2+fl*.6));c.quadraticCurveTo(s*R*1.45,-R*.05,s*R*1.5,R*.25);c.quadraticCurveTo(s*R*1.15,R*.05,s*R*.85,R*.25);c.fill()}}
+    if(t===2)for(const s of[-1,1]){c.beginPath();c.moveTo(s*R*.3,-R*.85);c.lineTo(s*R*.62,-R*1.45);c.lineTo(s*R*.75,-R*.6);c.fill()}
+    if(t===3||t>=5){const hl=t===7?1.9:t===6?1.6:1.25;for(const s of[-1,1]){c.beginPath();c.moveTo(s*R*.25,-R*.9);c.quadraticCurveTo(s*R*.55,-R*hl,s*R*(t>=6?1.05:.7),-R*(hl+.05));c.quadraticCurveTo(s*R*.75,-R*1.05,s*R*.7,-R*.68);c.fill()}
+      if(t===7){c.beginPath();c.moveTo(-R*.15,-R*.95);c.lineTo(0,-R*1.55);c.lineTo(R*.15,-R*.95);c.fill()}}
     // eyes
     const E={0:[[0,-.1,.42]],1:[[0,-.15,.36]],2:[[-.3,-.15,.22],[.3,-.15,.22]],3:[[-.36,-.12,.18],[.36,-.12,.18],[0,-.5,.16]],4:[[-.32,-.22,.2],[.32,-.22,.2]],
       5:[[-.38,-.3,.14],[.38,-.3,.14],[-.2,0,.13],[.2,0,.13]],6:[[-.34,-.22,.17],[.34,-.22,.17]],7:[[-.42,-.25,.15],[.42,-.25,.15],[0,-.48,.17]]}[t];
     const glow=t===7||f.boss;
-    for(const[ex,ey,er]of E){const x=ex*R,y=ey*R,r=er*R;ctx.beginPath();ctx.ellipse(x,y,r*1.15,r*bl,0,0,7);ctx.fillStyle=K;ctx.fill();
-      ctx.beginPath();ctx.ellipse(x,y,r*.9,r*.85*bl,0,0,7);ctx.fillStyle=glow?'#ff4a2a':B;ctx.fill();
-      if(bl>.5){ctx.fillStyle=K;ctx.beginPath();if(t===6||glow)ctx.ellipse(x+lk*r*.3,y,r*.18,r*.7,0,0,7);else ctx.arc(x+lk*r*.35,y+r*.1,r*.42,0,7);ctx.fill()}}
-    if(t===6||glow){ctx.fillStyle=K;for(const s of[-1,1]){ctx.beginPath();ctx.moveTo(s*R*.62,-R*.5);ctx.lineTo(s*R*.12,-R*.32);ctx.lineTo(s*R*.62,-R*.36);ctx.fill()}}
+    for(const[ex,ey,er]of E){const x=ex*R,y=ey*R,r=er*R;c.beginPath();c.ellipse(x,y,r*1.15,r*bl,0,0,7);c.fillStyle=K;c.fill();
+      c.beginPath();c.ellipse(x,y,r*.9,r*.85*bl,0,0,7);c.fillStyle=glow?'#ff4a2a':B;c.fill();
+      if(bl>.5){c.fillStyle=K;c.beginPath();if(t===6||glow)c.ellipse(x+lk*r*.3,y,r*.18,r*.7,0,0,7);else c.arc(x+lk*r*.35,y+r*.1,r*.42,0,7);c.fill()}}
+    if(t===6||glow){c.fillStyle=K;for(const s of[-1,1]){c.beginPath();c.moveTo(s*R*.62,-R*.5);c.lineTo(s*R*.12,-R*.32);c.lineTo(s*R*.62,-R*.36);c.fill()}}
     // mouths
-    const mw=R*(t>=4?.62:.34),my=R*(t===0?.38:.32);ctx.fillStyle=K;ctx.beginPath();
-    if(t<=1){ctx.ellipse(0,my,mw*.5,R*.1,0,0,7);ctx.fill()}
-    else{ctx.moveTo(-mw,my-R*.05);ctx.quadraticCurveTo(0,my+R*(t>=4?.45:.25),mw,my-R*.05);ctx.quadraticCurveTo(0,my+R*.08,-mw,my-R*.05);ctx.fill();
-      ctx.fillStyle=B;const n=t>=4?5:3;for(let i=0;i<n;i++){const x=-mw*.75+i*(mw*1.5/(n-1)),tw=R*.07;ctx.beginPath();ctx.moveTo(x-tw,my);ctx.lineTo(x,my+R*(t>=4?.17:.1));ctx.lineTo(x+tw,my);ctx.fill()}
-      if(t===4||t>=6)for(const s of[-1,1]){ctx.beginPath();ctx.moveTo(s*mw*.55-R*.06,my+R*.05);ctx.lineTo(s*mw*.55,my+R*.36);ctx.lineTo(s*mw*.55+R*.06,my+R*.05);ctx.fill()}}
-    if(f.slow>0){for(let i=0;i<4;i++){const an=now/300+i*Math.PI/2+f.id;ctx.globalAlpha=.6+.4*Math.sin(now/90+i);ctx.fillStyle='#ffe27a';ctx.beginPath();ctx.arc(Math.cos(an)*R*1.25,Math.sin(an)*R*1.25,3,0,7);ctx.fill()}ctx.globalAlpha=1}
-    if(f.boss&&f.flash>0){ctx.globalAlpha=f.flash/.15*.7;ctx.fillStyle=B;ctx.beginPath();ctx.arc(R*.08,R*.06,R*1.02,0,7);ctx.fill()}
-    ctx.restore()}}
+    const mw=R*(t>=4?.62:.34),my=R*(t===0?.38:.32);c.fillStyle=K;c.beginPath();
+    if(t<=1){c.ellipse(0,my,mw*.5,R*.1,0,0,7);c.fill()}
+    else{c.moveTo(-mw,my-R*.05);c.quadraticCurveTo(0,my+R*(t>=4?.45:.25),mw,my-R*.05);c.quadraticCurveTo(0,my+R*.08,-mw,my-R*.05);c.fill();
+      c.fillStyle=B;const n=t>=4?5:3;for(let i=0;i<n;i++){const x=-mw*.75+i*(mw*1.5/(n-1)),tw=R*.07;c.beginPath();c.moveTo(x-tw,my);c.lineTo(x,my+R*(t>=4?.17:.1));c.lineTo(x+tw,my);c.fill()}
+      if(t===4||t>=6)for(const s of[-1,1]){c.beginPath();c.moveTo(s*mw*.55-R*.06,my+R*.05);c.lineTo(s*mw*.55,my+R*.36);c.lineTo(s*mw*.55+R*.06,my+R*.05);c.fill()}}
+    if(f.slow>0){for(let i=0;i<4;i++){const an=now/300+i*Math.PI/2+f.id;c.globalAlpha=.6+.4*Math.sin(now/90+i);c.fillStyle='#ffe27a';c.beginPath();c.arc(Math.cos(an)*R*1.25,Math.sin(an)*R*1.25,3,0,7);c.fill()}c.globalAlpha=1}
+    if(f.boss&&f.flash>0){c.globalAlpha=f.flash/.15*.7;c.fillStyle=B;c.beginPath();c.arc(R*.08,R*.06,R*1.02,0,7);c.fill()}
+    c.restore()}
+function drawFaces(now){const u=ch/VH;
+  for(const f of fruits){const o=f.bond;if(!o||f.dead||o.dead||f.id>o.id||!f.m.visible||!o.m.visible)continue;const a=toS(f.x,f.y),b=toS(o.x,o.y),mx=(a.x+b.x)/2,my=(a.y+b.y)/2,ang=Math.atan2(b.y-a.y,b.x-a.x),R=Math.max(f.r,o.r)*u;
+    ctx.save();ctx.translate(mx,my);ctx.rotate(ang);ctx.strokeStyle='#000';ctx.lineWidth=5;for(const s of[-1,0,1]){ctx.beginPath();ctx.moveTo(-10,s*R*.3-6);ctx.lineTo(10,s*R*.3+6);ctx.stroke()}ctx.restore();
+    const py=Math.min(a.y,b.y)-R*1.55-14-2*Math.sin(now/200);for(let i=0;i<3;i++){ctx.beginPath();ctx.arc(mx+(i-1)*17,py,7,0,7);ctx.fillStyle=i<2?'#c8302a':'rgba(0,0,0,.35)';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle=i<2?'#000':'#efe3c4';ctx.stroke()}}
+  if(faceC.width!==ui.width||faceC.height!==ui.height){faceC.width=ui.width;faceC.height=ui.height}
+  const c=fctx;c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,faceC.width,faceC.height);c.setTransform(dpr,0,0,dpr,0,0);
+  for(const f of monsterOrder()){if(!f.m.visible)continue;const q=toS(f.x,f.y),R=f.r*u*(f.m.scale.x||1);
+    c.globalCompositeOperation='destination-out';c.beginPath();c.arc(q.x,q.y,R*1.06,0,7);c.fill();c.globalCompositeOperation='source-over';   // this body hides whatever was painted behind it
+    faceOf(c,f,now,u)}
+  ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.drawImage(faceC,0,0);ctx.restore()}
 function draw2d(){
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,cw,ch);T={s:1,ox:0,oy:0};CLIP=null;
   const now=performance.now();ctx.lineCap='round';ctx.lineJoin='round';
@@ -354,12 +363,13 @@ function draw2d(){
   drawUI(now);
 }
 function animate(dt){
-  for(const f of fruits){f.m.position.set(f.x,f.y,0);f.m.rotation.y+=f.spin*dt;
+  {const ord=monsterOrder(),n=ord.length,gap=Math.min(3.2,80/Math.max(1,n));ord.forEach((f,i)=>f.z=10-(n-1-i)*gap)}
+  for(const f of fruits){f.m.position.set(f.x,f.y,f.z||0);f.m.rotation.y+=f.spin*dt;
     if(f.pop<1){f.pop=Math.min(1,f.pop+dt*4);const s=.6+.4*(1+2.7*Math.pow(f.pop-1,3)+1.7*Math.pow(f.pop-1,2));f.m.scale.setScalar(s)}}
-  for(const h of halves){h.vy-=G()*dt;h.x+=h.vx*dt;h.y+=h.vy*dt;h.life-=dt;h.o.position.set(h.x,h.y,0);h.o.rotation.z+=h.spin*dt;
+  for(const h of halves){h.vy-=G()*dt;h.x+=h.vx*dt;h.y+=h.vy*dt;h.life-=dt;h.o.position.set(h.x,h.y,12);h.o.rotation.z+=h.spin*dt;
     if(h.life<=0||h.y<-VH/2-2){scene.remove(h.o);h.dead=1}}
   halves=halves.filter(h=>!h.dead);
-  for(const d of drops){d.vy-=G()*.6*dt;d.x+=d.vx*dt;d.y+=d.vy*dt;d.life-=dt;d.m.position.set(d.x,d.y,1);d.m.scale.setScalar(Math.max(.1,d.life*1.6));
+  for(const d of drops){d.vy-=G()*.6*dt;d.x+=d.vx*dt;d.y+=d.vy*dt;d.life-=dt;d.m.position.set(d.x,d.y,14);d.m.scale.setScalar(Math.max(.1,d.life*1.6));
     if(d.life<=0){scene.remove(d.m);d.dead=1}}
   drops=drops.filter(d=>!d.dead);
   for(const f of floats){f.y+=dt*1.2;f.life-=dt*.9}floats=floats.filter(f=>f.life>0);
