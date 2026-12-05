@@ -113,6 +113,7 @@ function slice(f,a,b,chain){const st=stroke||{combo:0};
   // killing heals nothing by itself; only the 斩 ring's 饮血 gives a little back on combos
   st.combo++;bestCombo=Math.max(bestCombo,st.combo);if(st.combo>=3)stopFor(.05);const th=M.combo?2:3,isCombo=st.combo>=th,mult=isCombo?(M.combo?2:1.5):1;
   if(M.killGrow)growNow(M.killGrow);   // 斩魔充能: each kill grows or mends a thorn segment at once
+  if(M.combo&&isCombo)gainXP(f);   // 连斩: combo kills give double xp
   if(M.cutCharge){growBank+=M.cutCharge*(M.cutMul||1)*mult;while(growBank>=1){growBank--;growNow(1)}}   // 斩魔充能-style blessings: kills grow thorns instantly
   if(M.leech&&st.combo>=2){const before=hp;hp=Math.min(HPM(),hp+1*P.heal);if(hp>before)float(f.x,f.y+f.r,'+1 城防','#8fb04a',18)}
   if(M.steady&&f.t>=3){const h=Math.round((f.t-2)*P.heal),before=hp;hp=Math.min(HPM(),hp+h);if(hp>before)float(f.x,f.y+f.r+.4,'+'+Math.round(hp-before)+' 城防','#8fb04a',18)}   // 沉着应对: stage 4+ kills heal (stage - 3)
