@@ -5,6 +5,20 @@ let state='menu',fruits=[],halves=[],drops=[],pads=[],floats=[],trails=[],queue=
 let hp=HPMAX,best=0,charge=4,time=0,spawnT=.6,maxTier=0,peak=0,stroke=null,uid=0,merges=0,cuts=0;
 best=+PF.get('fc-best-time')||0;
 let hitStop=0,hurtT=0,endT=0,endWin=false,bestCombo=0,tut=+PF.get('fc-tut')||0;   // tut bits: 1 = has cut, 2 = has grown a thorn
+// ---------- experience (jinhao 2026-12-05): kills level you up, not new stages ----------
+// Each kill gives XPT[tier]: bigger monsters are worth far more, so letting them grow before the cut pays.
+// XPN = total xp for levels 1–7, tuned so a player who kills everything levels at about 10s, 30s, 1m, 1.5m, 2m, 2.5m, 3m.
+// After level 7 each step costs twice the previous one, without end; enemies also start to speed up slowly.
+// Odd levels: pick a companion. Even levels: a blessing point (no popup once the tree is full).
+const XPT=[1,3,9,27,81,243,729],XPN=[8,45,190,950,3000,5200,8000];
+let xp=0,xpT7=-1;
+const xpNeed=n=>n<=0?0:n<=XPN.length?XPN[n-1]:XPN[XPN.length-1]+(XPN[6]-XPN[5])*(Math.pow(2,n-XPN.length+1)-2);   // total xp to reach level n
+function xpInfo(){const n=lvl,a=xpNeed(n),b=xpNeed(n+1);return{lv:n,cur:xp,from:n?a:0,to:b,f:Math.max(0,Math.min(1,(xp-(n?a:0))/(b-(n?a:0))))}}
+function gainXP(f){if(f.boss)return;xp+=XPT[f.t]*(f.fed?1.5:1)*(M.xp||1);
+  while(xp>=xpNeed(lvl+1)){lvl++;SND.level(Math.min(6,lvl));
+    if(lvl%2&&PK.some(petAvail))pend++;else pts++;
+    if(lvl===7)xpT7=time;float(0,VH/2-4.2,'升级 Lv'+lvl,'#e8c547',26)}}
+const enemyPace=()=>xpT7<0?1:Math.min(2,1+(time-xpT7)*.0025);   // after the 7th reward: +15% per minute, up to double
 const stopFor=s=>{hitStop=Math.min(.12,Math.max(hitStop,s))};
 const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 
@@ -47,7 +61,7 @@ function clearAll(){
   fruits=[];halves=[];drops=[];pads=[];floats=[];trails=[];queue=[];stroke=null;pets=[];webs=[];nuts=[];
 }
 function start(){boss=null;
-  clearAll();M={...M0};lit=new Set();pts=0;meteorT=20;slowT=0;PN={};PL={};lvl=1;pend=0;stage=0;hp=HPMAX;charge=0;time=0;spawnT=1.4;hitStop=0;hurtT=0;endT=0;bestCombo=0;maxTier=0;peak=0;merges=0;cuts=0;hudKey='';
+  clearAll();M={...M0};lit=new Set();pts=0;meteorT=20;slowT=0;PN={};PL={};lvl=0;xp=0;xpT7=-1;pend=0;stage=0;hp=HPMAX;charge=0;time=0;spawnT=1.4;hitStop=0;hurtT=0;endT=0;bestCombo=0;maxTier=0;peak=0;merges=0;cuts=0;hudKey='';
   ov=null;over=null;SND.level(0);state='play';   // no free companion or blessing at the start: both come only from reaching new stages
 }
 function endRun(win){if(state!=='play')return;state='won';endWin=win;endT=win?1.5:1.7;shakeT=.6;hitStop=0;if(!win)hurtT=1}
@@ -87,7 +101,7 @@ function splat(x,y,t,ang){const n=4+t;for(let i=0;i<n;i++){const a=ang+(Math.ran
   if(splats.length>90)splats.splice(0,splats.length-90)}
 function slice(f,a,b,chain){const st=stroke||{combo:0};
   const ang=Math.atan2(b.y-a.y,b.x-a.x),nx=-Math.sin(ang),ny=Math.cos(ang);
-  killFruit(f);cuts++;SND.cut(f.t);splat(f.x,f.y,f.t,ang);stopFor(.025+.01*f.t);if(!(tut&1)){tut|=1;PF.set('fc-tut',tut)}
+  killFruit(f);cuts++;gainXP(f);SND.cut(f.t);splat(f.x,f.y,f.t,ang);stopFor(.025+.01*f.t);if(!(tut&1)){tut|=1;PF.set('fc-tut',tut)}
   const bx=Math.cos(ang)*2.5,by=Math.sin(ang)*2.5;   // halves carry the blade's momentum
   mkHalf(f.t,f.x,f.y,f.vx*.4+nx*2.6+bx,f.vy*.4+ny*2.6+by,ang);mkHalf(f.t,f.x,f.y,f.vx*.4-nx*2.6+bx,f.vy*.4-ny*2.6+by,ang+Math.PI);if(f.t>=4)shakeT=Math.max(shakeT,.12);
   juice(f.t,f.x,f.y,8+f.t*2);
@@ -283,7 +297,7 @@ function step(dt){
     }
   }
   for(const f of fruits){if(f.dead||f.held)continue;
-    if(f.slow>0)f.slow-=dt;const md=dt*P.mspd*(f.slow>0?.5:1);   // monster time (fireflies slow it down): P.mspd scales how fast monsters move, keeping the same arcs
+    if(f.slow>0)f.slow-=dt;const md=dt*P.mspd*enemyPace()*(f.slow>0?.5:1);   // monster time (fireflies slow it down): P.mspd scales how fast monsters move, keeping the same arcs
     if(!f.boss||f.ph==='dive')f.vy-=G()*md*(f.boss?.6:1);f.vx*=.999;
     if(!f.gd&&f.vy<0&&f.y<-VH/2+.9){f.gd=1;if(Math.random()<M.guard){const w=Math.max(1.4,f.r*3),yy=f.y-f.r-.15;pads.push({pts:[{x:f.x-w/2,y:yy},{x:f.x+w/2,y:yy}],life:1.2,max:1.2,hit:new Map()});float(f.x,yy+.8,'守护藤','#c8452a',18)}}f.x+=f.vx*md;f.y+=f.vy*md;
     if(f.x-f.r<-vw/2){f.x=-vw/2+f.r;f.vx=Math.abs(f.vx)*.8}
@@ -332,7 +346,7 @@ function merge(...fs){
   for(const f of fs)killFruit(f);merges++;juice(t,x,y,10);SND.merge(t+1);
   const nt=(M.dup&&t+3<TIERS.length-1&&Math.random()<M.dup)?t+2:t+1;   // 跃升: sometimes skip a tier, never straight into the boss
   const nf=mkFruit(nt,x,y,vx,vy*M.pop,true);if(nt>t+1)float(x,y+1.4,'跃升','#a483e0',20);
-  if(nt>stage&&nt<TIERS.length-1){stage=nt;lvl++;pend++;pts++;SND.level(stage);spawnT=Math.max(spawnT,2.2)}   // a breather after each new stage
+  if(nt>stage&&nt<TIERS.length-1){stage=nt;spawnT=Math.max(spawnT,2.2)}   // a new record tier: a short breather (rewards now come from xp)
   stopFor(.04+.008*t);
   if(M.mergeHeal){const h=Math.round(M.mergeHeal*(5+t*2)*P.heal);hp=Math.min(HPM(),hp+h);float(x,y-.6,'+'+h+' 城防','#8aa04a',16)}
   if(pn('firefly')){const R=1.2+.5*pn('firefly'),T=pl('firefly')>=2?2.5:1.5;for(const o of fruits)if(!o.dead&&!o.boss&&Math.hypot(o.x-x,o.y-y)<R+o.r)o.slow=Math.max(o.slow||0,T)}
@@ -461,7 +475,7 @@ function animate(dt){
 let last=performance.now();
 function loop(now){
   const dt=Math.min(.05,(now-last)/1000);last=now;
-  if(state==='play'){if(hitStop>0)hitStop-=dt;else{if(slowT>0)slowT-=dt;const k=(M.slow&&hp<30?.7:1)*(slowT>0?.5:1);step(dt*k/2);step(dt*k/2)}hud();if(pend>0&&state==='play')openPick(false)}
+  if(state==='play'){if(hitStop>0)hitStop-=dt;else{if(slowT>0)slowT-=dt;const k=(M.slow&&hp<30?.7:1)*(slowT>0?.5:1);step(dt*k/2);step(dt*k/2)}hud();if(pend>0&&state==='play')openPick(false);else if(pts>0&&state==='play'&&typeof spendDone==='function'&&!spendDone())afterPicks(false)}
   if(hurtT>0)hurtT-=dt;
   if(state==='won'){endT-=dt;animate(dt*.3);hud();if(endT<=0)gameOver(endWin)}else if(state!=='pause')animate(hitStop>0?dt*.15:dt);
   if(shakeT>0){shakeT-=dt;const a=shakeT/.3*.25;cam.position.set((Math.random()-.5)*a,(Math.random()-.5)*a,20)}else cam.position.set(0,0,20);

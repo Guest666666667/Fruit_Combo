@@ -96,17 +96,9 @@ function drawHUD(now){
     ctx.fillStyle='#000';ctx.fillRect(x0-3,by-3,tw+6,14);ctx.fillStyle='#3a0c0a';ctx.fillRect(x0,by,tw,8);ctx.fillStyle='#c8302a';ctx.fillRect(x0,by,tw*f,8);ctx.fillStyle='#e8745a';ctx.fillRect(x0,by,tw*f,2);
     for(let i=1;i<6;i++){ctx.fillStyle='#000';ctx.fillRect(x0+tw*i/6-1,by,2,8)}
     const cx=x0-12,cy=by+4;ctx.beginPath();ctx.moveTo(cx-7,cy+5);ctx.lineTo(cx-7,cy-4);ctx.lineTo(cx-3,cy);ctx.lineTo(cx,cy-7);ctx.lineTo(cx+3,cy);ctx.lineTo(cx+7,cy-4);ctx.lineTo(cx+7,cy+5);ctx.closePath();ctx.fillStyle='#e0a63a';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#000';ctx.stroke()}
-  // thorn energy: square vertical bar on the right edge of the thorn zone, fills continuously, thorns on the outer side
-  {const e=thornEnergy(),f=Math.max(0,Math.min(1,e.cur/e.max)),bw=14,bx=cw-12-bw,y1=Math.max(toS(0,zoneTop()).y+40,ch*.42),y2=ch-84-PF.safeBottom(),bh=y2-y1;
-   ctx.fillStyle='#000';ctx.fillRect(bx-3,y1-3,bw+6,bh+6);ctx.fillStyle='#1a1214';ctx.fillRect(bx,y1,bw,bh);
-   if(f>0){const fh=bh*f;ctx.fillStyle='#a8301e';ctx.fillRect(bx,y2-fh,bw,fh);ctx.fillStyle='#d8553a';ctx.fillRect(bx+3,y2-fh,3,fh);ctx.fillStyle='#efe3c4';ctx.fillRect(bx,y2-fh,bw,2)}
-   ctx.fillStyle='#000';for(let i=1;i<e.max;i++){const ty=y2-bh*i/e.max;ctx.fillRect(bx,ty-1,bw,2)}
-   for(let ty=y1+10;ty<y2-6;ty+=22){ctx.beginPath();ctx.moveTo(bx-3,ty-5);ctx.lineTo(bx-10,ty);ctx.lineTo(bx-3,ty+3);ctx.fill()}
-   const low=e.low,cy=y1-20;ctx.save();if(low)ctx.globalAlpha=.55+.45*Math.sin(now/120);
-   ctx.save();ctx.translate(bx+bw/2,cy);ctx.rotate(Math.PI/4);ctx.fillStyle='#000';ctx.fillRect(-12,-12,26,26);ctx.fillStyle=low?'#3a0c0a':'#b3261e';ctx.fillRect(-13,-13,24,24);ctx.lineWidth=2.5;ctx.strokeStyle='#000';ctx.strokeRect(-13,-13,24,24);ctx.restore();
-   txt((e.name||'荆')[0],bx+bw/2,cy+1,13,'#efe3c4','center',3,'B');ctx.restore()}
+  // (no 荆魂 bar: thorns grow by themselves — jinhao 2026-12-05)
   // castle HP (bottom): heart + square bar; cracks and flicker when low
-  {const bw=Math.min(cw-90,330),bx=(cw-bw)/2+10,by=ch-40-PF.safeBottom(),f=Math.max(0,hp/HPM()),low=hp<30;
+  {const bw=Math.min(cw-90,330),bx=(cw-bw)/2+10,by=ch-52-PF.safeBottom(),f=Math.max(0,hp/HPM()),low=hp<30;
    ctx.fillStyle='#000';ctx.fillRect(bx-3,by-3,bw+6,26);ctx.fillStyle='#2a0c0a';ctx.fillRect(bx,by,bw,20);
    if(hp>=hpLag||state!=='play')hpLag=hp;else hpLag=Math.max(hp,hpLag-HPM()*.005);const lf=Math.max(0,hpLag/HPM());
    if(lf>f){ctx.fillStyle='#efe3c4';ctx.fillRect(bx+bw*f,by,bw*(lf-f),20)}
@@ -114,7 +106,11 @@ function drawHUD(now){
    ctx.fillStyle='#000';for(let i=1;i<10;i++)ctx.fillRect(bx+bw*i/10-1,by+12,2,8);
    if(low){ctx.strokeStyle='#000';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(bx+bw*.2,by);ctx.lineTo(bx+bw*.23,by+9);ctx.lineTo(bx+bw*.19,by+20);ctx.moveTo(bx+bw*.55,by);ctx.lineTo(bx+bw*.52,by+11);ctx.stroke()}
    heart(bx-6,by+10,34*(low?1+.12*Math.sin(now/120):1),'#c8302a');
-   txt(Math.round(hp)+' / '+HPM(),bx+bw/2+6,by+11,13,'#efe3c4','center',3,'B')}
+   txt(Math.round(hp)+' / '+HPM(),bx+bw/2+6,by+11,13,'#efe3c4','center',3,'B');
+   // experience: a thin yellow bar under the HP bar, level number at its left
+   const X=xpInfo(),yy=by+27;ctx.fillStyle='#000';ctx.fillRect(bx-3,yy-2,bw+6,10);ctx.fillStyle='#2b2410';ctx.fillRect(bx,yy,bw,6);
+   ctx.fillStyle='#e8c547';ctx.fillRect(bx,yy,bw*X.f,6);ctx.fillStyle='#fff1a8';ctx.fillRect(bx,yy,bw*X.f,2);
+   txt('Lv'+X.lv,bx-8,yy+3,11,'#e8c547','right',3,'B')}
 }
 function drawToast(now){const a=now-toastAt;if(a>1600)return;const al=Math.min(1,a/120,(1600-a)/300);ctx.save();ctx.globalAlpha=al;
   ctx.font=F(18);const w=ctx.measureText(toastMsg).width+36,h=42,y=PF.safeTop()+96;ctx.translate(cw/2,y);ctx.rotate(-.03);
@@ -398,4 +394,4 @@ PF.touch(p=>{SND.unlock();tapPt=p;
 
 PF.onHide(()=>{if(state==='play')openOv('pause')});
 requestAnimationFrame(loop);
-window.__fc={get state(){return state},thornEnergy,get boss(){return boss},startBoss,get fruits(){return fruits},get hp(){return hp},set hp(v){hp=v},get scrollY(){return scrollY},get charge(){return charge},set charge(v){charge=v},get time(){return time},get lvl(){return lvl},get M(){return M},get stage(){return stage},CARDS,get lit(){return lit},get pts(){return pts},get hits(){return hits},addPet,lvPet,lightNode,get pets(){return pets},get pend(){return pend},get pads(){return pads},get merges(){return merges},launch:(t,x,y,vx,vy)=>mkFruit(t,x,y,vx,vy),toS};
+window.__fc={get state(){return state},xpInfo,get xp(){return xp},set xp(v){xp=v},thornEnergy,get boss(){return boss},startBoss,get fruits(){return fruits},get hp(){return hp},set hp(v){hp=v},get scrollY(){return scrollY},get charge(){return charge},set charge(v){charge=v},get time(){return time},get lvl(){return lvl},get M(){return M},get stage(){return stage},CARDS,get lit(){return lit},get pts(){return pts},get hits(){return hits},addPet,lvPet,lightNode,get pets(){return pets},get pend(){return pend},get pads(){return pads},get merges(){return merges},launch:(t,x,y,vx,vy)=>mkFruit(t,x,y,vx,vy),toS};
