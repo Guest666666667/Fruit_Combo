@@ -183,8 +183,15 @@ function moveStroke(p){if(!stroke||state!=='play')return;p.t=performance.now();s
   const wp=toW(p.x,p.y),wprev=stroke.wl;stroke.wl=wp;
   const dtS=Math.max(.004,(p.t-(stroke.lt||p.t-16))/1000),sp=Math.hypot(wp.x-wprev.x,wp.y-wprev.y)/dtS;stroke.lt=p.t;
   stroke.v=stroke.v==null?sp:stroke.v*.5+sp*.5;
-  if(stroke.v>=P.cutSpd){p.fast=1;stroke.lf=p.t;checkCut(wprev,wp)}else if(p.t-(stroke.lf||0)>120)stroke.combo=0;
+  const inZ=wp.y<=zoneTop();if(inZ)p.zone=1;
+  if(stroke.v>=P.cutSpd){p.fast=1;stroke.lf=p.t;if(inZ)checkKnock(wprev,wp);else checkCut(wprev,wp)}   // inside the wall zone the blade knocks monsters back up instead of cuttingelse if(p.t-(stroke.lf||0)>120)stroke.combo=0;
 }
+// wall-zone blade (jinhao): same as a thorn bounce — no damage, the monster is flung back up along the swing
+function checkKnock(a,b){const dx=b.x-a.x,dy=b.y-a.y,l=Math.hypot(dx,dy)||1;
+  for(const f of fruits){if(f.dead||f.held||segDist(f.x,f.y,a.x,a.y,b.x,b.y).d>=f.r+.14+M.blade)continue;
+    if(f.boss){bossHit(f,a,b);continue}   // the dazed boss lies on the line: the blade still hurts it there
+    if(time-(f.kbT||-9)<.25)continue;f.kbT=time;
+    f.vy=Math.max(Math.abs(f.vy),9+Math.random()*2)*M.bounce;f.vx=f.vx*.3+dx/l*3.5;f.slow=0;knock(f);juice(f.t,f.x,f.y-f.r*.5,4);SND.bounce();stopFor(.02)}}
 function checkCut(a,b){for(const f of fruits)if(!f.dead&&segDist(f.x,f.y,a.x,a.y,b.x,b.y).d<f.r+.14+M.blade){if(f.boss)bossHit(f,a,b);else slice(f,a,b)}}
 function endStroke(){if(stroke)stroke.end=performance.now();stroke=null}
 
@@ -432,10 +439,10 @@ function draw2d(){
       const pts=s.pts.filter(p=>now-p.t<140);if(pts.length<2)continue;
       ctx.strokeStyle='rgba(239,227,196,.25)';ctx.lineWidth=3;ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.stroke();
       for(const pass of[0,1])for(let i=1;i<pts.length;i++){if(!pts[i].fast)continue;const k=i/pts.length;
-        ctx.strokeStyle=pass?'#efe3c4':'#000';ctx.lineWidth=pass?1+k*7:4+k*12;
+        ctx.strokeStyle=pass?(pts[i].zone?'#7fd0e8':'#efe3c4'):'#000';ctx.lineWidth=pass?1+k*7:4+k*12;
         ctx.beginPath();ctx.moveTo(pts[i-1].x,pts[i-1].y);ctx.lineTo(pts[i].x,pts[i].y);ctx.stroke()}
       if(!s.end){const q=pts[pts.length-1],o=pts[Math.max(0,pts.length-4)],an=Math.atan2(q.y-o.y,q.x-o.x);ctx.save();ctx.translate(q.x,q.y);ctx.rotate(an);
-        ctx.beginPath();ctx.moveTo(-6,0);ctx.quadraticCurveTo(10,-26,34,-14);ctx.quadraticCurveTo(14,-14,4,8);ctx.closePath();ctx.fillStyle='#efe3c4';ctx.fill();ctx.lineWidth=3;ctx.strokeStyle='#000';ctx.stroke();
+        ctx.beginPath();ctx.moveTo(-6,0);ctx.quadraticCurveTo(10,-26,34,-14);ctx.quadraticCurveTo(14,-14,4,8);ctx.closePath();ctx.fillStyle=q.zone?'#7fd0e8':'#efe3c4';ctx.fill();ctx.lineWidth=3;ctx.strokeStyle='#000';ctx.stroke();
         ctx.fillStyle='#000';ctx.fillRect(-16,-3,16,6);ctx.restore()}
     }else if(s.kind==='pad'&&!s.end){
       const sp=s.wpts.map(q=>toS(q.x,q.y));if(sp.length<2)continue;
