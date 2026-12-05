@@ -132,7 +132,7 @@ function thornEnergy(){return{cur:0,max:1,name:'',low:false}}   // legacy HUD ho
 let kPress=0,kHot=false,kPressT=-9;
 const pressMax=()=>P.pMax*(M.pCap||1);
 function pressInfo(){return{f:Math.max(0,Math.min(1,kPress/pressMax())),hot:kHot}}   // for the HUD gauge
-function addPress(){kPress+=P.pKnock*(M.pCost||1);kPressT=time;if(kPress>=pressMax()){kPress=pressMax();kHot=true;SND.lose&&SND.lose(false);float(0,knockTop()+1,'过压！','#c8302a',26)}}
+function addPress(){kPress+=P.pKnock*(M.pCost||1);kPressT=time;if(kPress>=pressMax()){kPress=pressMax();kHot=true;SND.lose&&SND.lose(false);if(M.pBurst){for(const o of fruits)if(!o.dead&&!o.boss&&o.y<zoneTop()+1){o.vy=Math.max(o.vy,0)+9;o.vx*=.5;knock(o)}shakeT=Math.max(shakeT,.3)}float(0,knockTop()+1,'过压！','#c8302a',26)}}
 function pressStep(dt){const k=M.pCool||1;if(kHot){kPress-=pressMax()/P.pLock*k*dt;if(kPress<=0){kPress=0;kHot=false}}else if(time-kPressT>.5)kPress=Math.max(0,kPress-P.pDrain*k*dt)}
 // ---------- thorn plants (jinhao): thorns are 株 that grow up from roots at the bottom, twist and branch ----------
 // A plant is a tree of branches; each branch is a pad (a chain of segments, each with its own durability).
@@ -427,9 +427,10 @@ function draw2d(){
     ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x-s,y-s*fl,x-s*2.1,y-s*.4*fl);ctx.quadraticCurveTo(x-s*1.1,y+s*.1,x,y+s*.45);ctx.quadraticCurveTo(x+s*1.1,y+s*.1,x+s*2.1,y-s*.4*fl);ctx.quadraticCurveTo(x+s,y-s*fl,x,y);ctx.fill()}
   
   // the knock line (logic, half the wall): below it the blade knocks instead of cutting; faint blue, red while the pressure gauge is overheated
-  {const ky=toS(0,knockTop()).y;ctx.globalAlpha=.3+.12*Math.sin(now/400);ctx.fillStyle=kHot?'#c8302a':'#7fd0e8';for(let x=0;x<cw;x+=18)ctx.fillRect(x,ky,10,2);ctx.globalAlpha=1}
+  if(typeof drawKnockLine==='function')drawKnockLine(now);else{const ky=toS(0,knockTop()).y;ctx.globalAlpha=.3+.12*Math.sin(now/400);ctx.fillStyle=kHot?'#c8302a':'#7fd0e8';for(let x=0;x<cw;x+=18)ctx.fillRect(x,ky,10,2);ctx.globalAlpha=1}
   ctx.font='13px Nunito,sans-serif';ctx.textAlign='right';ctx.fillStyle='rgba(239,227,196,.6)';
   
+  if(typeof drawThorns==='function')drawThorns(now);else{
   for(const p of pads){if(p.cat||p.pts.length<2)continue;const sp=p.pts.map(q=>toS(q.x,q.y)),kk=i=>p.dur?Math.max(0,p.seg[Math.min(i,p.seg.length-1)]/p.max):1,
       al=p.dur?(p.root===false?.72:1):Math.min(1,p.life/p.max*3)*(p.life<.6&&Math.floor(p.life*10)%2?.4:1);   // a branch cut off from its root is dead wood: dimmer
     ctx.globalAlpha=al;const path=()=>{ctx.beginPath();sp.forEach((q,i)=>i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y))};
@@ -447,6 +448,7 @@ function draw2d(){
         for(const[sx,len]of[[-4,13],[1,8],[5,11]]){ctx.beginPath();ctx.moveTo(q.x-uy*(sx-3),q.y+ux*(sx-3));ctx.lineTo(q.x+ux*len-uy*sx,q.y+uy*len+ux*sx);ctx.lineTo(q.x-uy*(sx+3),q.y+ux*(sx+3));ctx.closePath();ctx.fillStyle='#efe3c4';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#000';ctx.stroke()}}
       else if(p.ends[e]==='root'){ctx.fillStyle='#000';ctx.beginPath();ctx.ellipse(q.x,q.y+4,16,7,0,0,7);ctx.fill();ctx.strokeStyle='#5e1a10';ctx.lineWidth=3;for(const s of[-1,1]){ctx.beginPath();ctx.moveTo(q.x,q.y);ctx.quadraticCurveTo(q.x+s*10,q.y+2,q.x+s*18,q.y+9);ctx.stroke()}}   // root knot
       else if(e&&p.ends[1]==='open'&&p.grow){const pu=1+.15*Math.sin(now/200+p.ph*3);ctx.beginPath();ctx.arc(q.x,q.y,6*pu,0,7);ctx.fillStyle='#000';ctx.fill();ctx.beginPath();ctx.arc(q.x,q.y,3.4*pu,0,7);ctx.fillStyle='#b3261e';ctx.fill()}}}   // growing bud
+  }
   ctx.globalAlpha=1;drawBossFx(now);drawFaces(now);drawDanger(now);drawHints(now);
   const u=ch/VH;splats=splats.filter(p=>now-p.t<1400);for(const p of splats){const q=toS(p.x,p.y),a=1-(now-p.t)/1400,r=p.r*u*(1+Math.min(1,(now-p.t)/120)*.4);ctx.globalAlpha=a;ctx.fillStyle=p.c;ctx.beginPath();
     for(let i=0;i<9;i++){const an=i/9*Math.PI*2,rr2=r*(.7+.3*Math.sin(p.k+i*2.3));i?ctx.lineTo(q.x+Math.cos(an)*rr2,q.y+Math.sin(an)*rr2):ctx.moveTo(q.x+Math.cos(an)*rr2,q.y+Math.sin(an)*rr2)}ctx.fill()}ctx.globalAlpha=1;

@@ -60,6 +60,54 @@ function fxImmune(now){const f=boss;if(f&&f.clank!=null&&f.clank!==FX.lastClank)
     for(const[a,b]of[[-36,-10],[36,-10],[-36,10],[36,10]]){ctx.beginPath();ctx.arc(a,b,2.5,0,7);ctx.fillStyle='#000';ctx.fill()}
     txt('免疫',0,1,24,'#efe3c4','center',5,'T');ctx.restore()}
   ctx.globalAlpha=1}
+
+// ---- thorn plants (jinhao 2026-12-05: thorns should look like real plants growing). Each pad is a branch of a 株; drawn as a tapering
+// black stem (thick at the root, thinner by fork depth and toward the tip), a durability vein inside, hooked thorns, small blade leaves,
+// a gnarled root knot, swollen fork knots, curling tendrils with a red bud on growing tips, splinters on cut ends. Dead wood is grey-brown.
+// The stem follows the pad's straight collision segments exactly (only the width and ornaments are decorative).
+function thDepth(p){let d=0,q=p;while(q&&q.par&&d<8){q=q.par;d++}return d}
+const thHash=(a,b)=>{const v=Math.sin(a*12.9898+b*78.233)*43758.5453;return v-Math.floor(v)};
+function drawThorns(now){const u=ch/VH;
+  for(const p of pads){if(p.cat||p.pts.length<2)continue;
+    const sp=p.pts.map(q=>toS(q.x,q.y)),n=sp.length,dead=p.root===false,kk=i=>p.dur?Math.max(0,p.seg[Math.min(i,p.seg.length-1)]/p.max):1,
+      al=p.dur?(dead?.78:1):Math.min(1,p.life/p.max*3)*(p.life<.6&&Math.floor(p.life*10)%2?.4:1),d=thDepth(p),
+      w0=Math.max(6,u*.3*Math.pow(.8,d)),wd=i=>Math.max(4,w0*(1-.5*i/(n-1+(p.grow?2:0))));
+    ctx.globalAlpha=al;ctx.lineCap='round';ctx.lineJoin='round';
+    const STEM=dead?'#5a4e3e':'#3e5226',SHD=dead?'#2e281f':'#1a2410';
+    // ink outline, then the stem, segment by segment so it tapers
+    for(let i=1;i<n;i++){ctx.strokeStyle='#000';ctx.lineWidth=(wd(i-1)+wd(i))/2+5;ctx.beginPath();ctx.moveTo(sp[i-1].x,sp[i-1].y);ctx.lineTo(sp[i].x,sp[i].y);ctx.stroke()}
+    for(let i=1;i<n;i++){ctx.strokeStyle=STEM;ctx.lineWidth=(wd(i-1)+wd(i))/2;ctx.beginPath();ctx.moveTo(sp[i-1].x,sp[i-1].y);ctx.lineTo(sp[i].x,sp[i].y);ctx.stroke()}
+    for(let i=1;i<n;i++){const a=sp[i-1],b=sp[i],tx=b.x-a.x,ty=b.y-a.y,l=Math.hypot(tx,ty)||1,w=(wd(i-1)+wd(i))/2,ox=ty/l*w*.22,oy=-tx/l*w*.22;   // hard spot-black shadow down one side
+      ctx.strokeStyle=SHD;ctx.lineWidth=w*.45;ctx.beginPath();ctx.moveTo(a.x-ox,a.y-oy);ctx.lineTo(b.x-ox,b.y-oy);ctx.stroke()}
+    // vein: bone while healthy, amber when worn, blinking red when about to break; white flash on a hit
+    for(let i=1;i<n;i++){const k=kk(i-1),hot=p.flash>0&&p.fi===i-1,bl=k<.25&&Math.floor(now/120)%2;
+      ctx.strokeStyle=hot?'#ffffff':dead?'#7a6a52':k>.5?'#8fa860':k>.25?'#d9a42b':bl?'#5e1a10':'#c8302a';ctx.lineWidth=Math.max(1.6,(wd(i-1)+wd(i))*.1)+(hot?2:0)+(k<=.5?1:0);
+      const a=sp[i-1],b=sp[i],tx=b.x-a.x,ty=b.y-a.y,l=Math.hypot(tx,ty)||1,ox=-ty/l*wd(i)*.18,oy=tx/l*wd(i)*.18;ctx.beginPath();ctx.moveTo(a.x+ox,a.y+oy);ctx.lineTo(b.x+ox,b.y+oy);ctx.stroke()}
+    // hooked thorns and blade leaves along the stem (fixed per pad, so they don't crawl)
+    let acc=0,side=1;
+    for(let i=1;i<n;i++){const a=sp[i-1],b=sp[i],sl=Math.hypot(b.x-a.x,b.y-a.y);if(sl<1)continue;const tx=(b.x-a.x)/sl,ty=(b.y-a.y)/sl;
+      for(let t=(14-acc);t<sl;t+=14){side=-side;const h=thHash(i*7+t,p.ph||0),x=a.x+tx*t,y=a.y+ty*t,nx=-ty*side,ny=tx*side,w=wd(i-1)*.5,L=w+7+h*7;
+        if(h>kk(i-1)+.35)continue;   // worn stems have lost thorns
+        ctx.beginPath();ctx.moveTo(x-tx*5+nx*w*.5,y-ty*5+ny*w*.5);ctx.quadraticCurveTo(x+nx*L*.7-tx*1,y+ny*L*.7-ty*1,x+nx*L+tx*6,y+ny*L+ty*6);ctx.quadraticCurveTo(x+nx*w,y+ny*w,x+tx*5+nx*w*.5,y+ty*5+ny*w*.5);ctx.fillStyle=dead?'#8a7a62':'#cdbf9e';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#000';ctx.stroke();
+        if(!dead&&h<.22){const lx=x-nx*w*.6,ly=y-ny*w*.6,lw=9+h*30;ctx.beginPath();ctx.moveTo(lx,ly);ctx.quadraticCurveTo(lx-nx*lw*.5+tx*lw*.6,ly-ny*lw*.5+ty*lw*.6,lx-nx*lw*.3+tx*lw*1.3,ly-ny*lw*.3+ty*lw*1.3);ctx.quadraticCurveTo(lx-nx*lw*.05+tx*lw*.5,ly-ny*lw*.05+ty*lw*.5,lx,ly);ctx.fillStyle='#55722f';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#000';ctx.stroke()}
+        if(!dead&&h>.84&&kk(i-1)>.4){ctx.fillStyle='#b3261e';ctx.beginPath();ctx.arc(x-nx*w*1.1,y-ny*w*1.1,2.8,0,7);ctx.fill()}}
+      acc=(acc+sl)%14}
+    if(p.dur)for(const e of[0,1]){const q=sp[e?n-1:0],o=sp[e?n-2:1],dx=q.x-o.x,dy=q.y-o.y,l=Math.hypot(dx,dy)||1,ux=dx/l,uy=dy/l,w=wd(e?n-1:0);
+      if(p.ends[e]==='cut'){for(const[sx,len]of[[-4,12],[1,7],[5,10]]){ctx.beginPath();ctx.moveTo(q.x-uy*(sx-3),q.y+ux*(sx-3));ctx.lineTo(q.x+ux*len-uy*sx,q.y+uy*len+ux*sx);ctx.lineTo(q.x-uy*(sx+3),q.y+ux*(sx+3));ctx.closePath();ctx.fillStyle=dead?'#8a7a62':'#cdbf9e';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#000';ctx.stroke()}}
+      else if(p.ends[e]==='root'){   // gnarled root knot with roots clawing into the earth
+        ctx.fillStyle='#000';ctx.beginPath();ctx.ellipse(q.x,q.y+3,w*1.3,w*.7,0,0,7);ctx.fill();ctx.strokeStyle='#000';
+        for(const[s,k]of[[-1,1],[1,1],[-1,.6],[1,.5]]){ctx.lineWidth=Math.max(2,w*.35*k);ctx.beginPath();ctx.moveTo(q.x,q.y+2);ctx.quadraticCurveTo(q.x+s*w*1.2*k,q.y+w*.2,q.x+s*w*2.2*k,q.y+w*1.1*k);ctx.stroke()}
+        ctx.fillStyle=STEM;ctx.beginPath();ctx.ellipse(q.x-w*.2,q.y+1,w*.6,w*.3,0,0,7);ctx.fill()}
+      else if(p.ends[e]==='fork'){ctx.fillStyle='#000';ctx.beginPath();ctx.arc(q.x,q.y,w*.75+2,0,7);ctx.fill();ctx.fillStyle=STEM;ctx.beginPath();ctx.arc(q.x-1,q.y-1,w*.45,0,7);ctx.fill()}
+      else if(e&&!dead&&(p.grow||p.ends[1]==='tip'||p.ends[1]==='open')){   // growing tip: a curling tendril and a pulsing red bud
+        const cs=(p.ph||0)>Math.PI?1:-1,sw=Math.sin(now/600+(p.ph||0))*.25;ctx.strokeStyle='#000';ctx.lineWidth=2.4;ctx.beginPath();let x=q.x,y=q.y,an=Math.atan2(uy,ux);ctx.moveTo(x,y);
+        for(let k=0;k<9;k++){an+=cs*(.32+k*.05)+sw*.05;const st=5-k*.35;x+=Math.cos(an)*st;y+=Math.sin(an)*st;ctx.lineTo(x,y)}ctx.stroke();
+        if(p.grow){const pu=1+.18*Math.sin(now/200+(p.ph||0)*3);ctx.beginPath();ctx.moveTo(q.x+ux*9*pu,q.y+uy*9*pu);ctx.quadraticCurveTo(q.x-uy*6*pu,q.y+ux*6*pu,q.x-ux*2,q.y-uy*2);ctx.quadraticCurveTo(q.x+uy*6*pu,q.y-ux*6*pu,q.x+ux*9*pu,q.y+uy*9*pu);ctx.fillStyle='#b3261e';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#000';ctx.stroke()}}}}
+  ctx.globalAlpha=1}
+// the knock line: a row of small iron studs on the wall face; cold bone-blue, red while overheated
+function drawKnockLine(now){const ky=toS(0,knockTop()).y,hot=typeof kHot!=='undefined'&&kHot;ctx.globalAlpha=hot?.55+.25*Math.sin(now/90):.4;
+  for(let x=10;x<cw;x+=22){ctx.save();ctx.translate(x,ky);ctx.rotate(Math.PI/4);ctx.fillStyle='#000';ctx.fillRect(-4,-4,8,8);ctx.fillStyle=hot?'#c8302a':'#9fc6cf';ctx.fillRect(-2.2,-2.2,4.4,4.4);ctx.restore()}
+  ctx.globalAlpha=1}
 // ---- drawing ----
 function fxVignette(){const k=cw+'x'+ch;if(FX.vgKey!==k){FX.vgKey=k;const c=PF.canvas(Math.max(2,Math.round(cw/3)),Math.max(2,Math.round(ch/3))),g=c.getContext('2d'),w=c.width,h=c.height;
     const gr=g.createRadialGradient(w/2,h*.55,Math.min(w,h)*.32,w/2,h*.55,Math.hypot(w,h)*.62);gr.addColorStop(0,'rgba(179,38,30,0)');gr.addColorStop(1,'rgba(179,38,30,1)');g.fillStyle=gr;g.fillRect(0,0,w,h);FX.vg=c}

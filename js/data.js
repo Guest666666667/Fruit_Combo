@@ -23,21 +23,21 @@ const CARDS=[
  ['leech','斩',1,'饮血','一刀斩 2 只起，之后每斩 1 只回复 1 城防',()=>M.leech=1],
  ['cleave','斩',1,'顺势','斩杀时 20% 概率让随机一只伙伴的技能冷却立刻转好',()=>M.flow=.2],
  ['bossDmg','斩',2,'重斩','斩夜魇王每刀多掉 1 血',()=>M.bossDmg+=1],
- ['slowCut','斩',2,'月光刃','一刀连斩 3 只，时间放慢 1.5 秒',()=>M.slowCut=1],
+ ['slowCut','斩',2,'轻拍','拍回怪物积累的压力 -30%',()=>M.pCost-=.3],
  ['behead','斩',2,'众志成城','夜魇王出现后，所有伙伴的技能冷却缩短 40%',()=>M.rally=1],
  ['netLen','棘',0,'轻藤','荆棘生长速度 +25%',()=>M.growSpd+=.25],
  ['netLife','棘',0,'坚韧藤','荆棘耐久 +35%，能多挡几次怪物',()=>M.netLife+=.35],
  ['cutCharge','棘',1,'斩魔充能','每斩杀 2 只怪物，立刻长出或修好一段荆棘',()=>M.cutCharge+=.5],
- ['netCap','棘',1,'荆棘丛生','荆棘多长一排',()=>M.layers+=1],
- ['bounce','棘',1,'荆海','荆棘再多长一排',()=>M.layers+=1],
+ ['netCap','棘',1,'荆棘丛生','多长一株荆棘',()=>M.layers+=1],
+ ['bounce','棘',1,'荆海','再多长一株荆棘',()=>M.layers+=1],
  ['regen','棘',2,'藤蔓疯长','荆棘生长速度 +50%',()=>M.growSpd+=.5],
- ['aim','棘',2,'牵引藤','从荆棘弹起的怪物会飞向最近的同级怪物，这次反弹只消耗一半荆棘耐久',()=>M.aim=1],
+ ['aim','棘',2,'枝繁叶茂','每株荆棘最多多分 4 个枝头，长得更快',()=>M.forks+=4],
  ['vital','愈',0,'深根','城防上限 +20，并且每 5 秒回复 1 城防',()=>{M.hpMax+=20;M.hpRegen+=.2}],
  ['juiceShield','愈',0,'荆棘护甲','怪物冲破防线损失的城防 -30%',()=>M.dmg-=.3],
  ['mergeHeal','愈',1,'沉着应对','消灭第 4 阶段及以上的怪物时，回复（阶段 - 3）点城防',()=>M.steady=1],
- ['guard','愈',1,'守护藤','怪物快冲破防线时，30% 概率长出一段藤挡住它',()=>M.guard+=.3],
+ ['guard','愈',1,'静心','压力消退速度 +50%',()=>M.pCool+=.5],
  ['hpRegen','愈',1,'夜露','每秒回复 1 城防',()=>M.hpRegen+=1],
- ['slow','愈',2,'危急时缓','城防低于 30 时，时间流速 -30%',()=>M.slow=1],
+ ['slow','愈',2,'过压震波','压力满时，把防线附近的怪物全部震上去',()=>M.pBurst=1],
  ['revive','愈',2,'月光庇护','城防第一次归零时，以满城防复活',()=>M.revive=1],
  ['magnet','魇',0,'同类相吸','同级怪物（包括已结对的）互相吸引的范围和力度 +50%',()=>M.magnet+=.5],
  ['moon','魇',0,'月光轻盈','重力 -20%，怪物落得更慢',()=>M.grav-=.2],
@@ -52,9 +52,9 @@ const CMAP=Object.fromEntries(CARDS.map(c=>[c.id,c]));
 // spiral skill tree: four arms twist out from the moon seed; each arm is a small binary tree, 1 → 2 → 4 = 7 nodes.
 // nodes are in heap order: [0] root, [1][2] its two branches, [3][4] under [1], [5][6] under [2]; a node needs its parent lit
 const ARM_ORDER={
- 斩:['blade','combo','cleave','leech','slowCut','bossDmg','behead'],          // 宽刃 → 连斩(饮血, 月光刃) | 顺势(重斩, 众志成城)
- 棘:['netLen','netCap','netLife','cutCharge','regen','bounce','aim'],          // 轻藤 → 荆棘丛生(斩魔充能, 藤蔓疯长) | 坚韧藤(荆海, 牵引藤)
- 愈:['vital','mergeHeal','juiceShield','hpRegen','revive','guard','slow'],     // 深根 → 沉着应对(夜露, 月光庇护) | 荆棘护甲(守护藤, 危急时缓)
+ 斩:['blade','combo','cleave','leech','slowCut','bossDmg','behead'],          // 宽刃 → 连斩(饮血, 轻拍) | 顺势(重斩, 众志成城)
+ 棘:['netLen','netCap','netLife','cutCharge','regen','bounce','aim'],          // 轻藤 → 荆棘丛生(斩魔充能, 藤蔓疯长) | 坚韧藤(荆海, 枝繁叶茂)
+ 愈:['vital','mergeHeal','juiceShield','hpRegen','revive','guard','slow'],     // 深根 → 沉着应对(夜露, 月光庇护) | 荆棘护甲(静心, 过压震波)
  魇:['magnet','twin','moon','dup','shock','noBlue','meteor']};                 // 同类相吸 → 双生魇(跃升, 饱腹吞噬) | 月光轻盈(驱散杂鬼, 坠星魔)
 const ARMS=['斩','棘','愈','魇'].map(c=>({c,lab:c,nodes:ARM_ORDER[c],col:CAT[c]}));
 const parentIx=j=>j?(j-1)>>1:-1;

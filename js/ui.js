@@ -112,9 +112,16 @@ function drawHUD(now){
    txt('Lv'+X.lv,bx-8,yy+3,11,'#e8c547','right',3,'B');
    // knock pressure gauge (jinhao): an empty slot right of the HP bar that fills with every knock-back; overheated = swollen pulsing red
    const K=pressInfo(),gx=bx+bw+12,gw=12,gh=yy+6-(by-1),hs=K.hot?1+.12*Math.sin(now/70):1,cx=gx+gw/2,cy=by-1+gh/2,w2=gw*hs,h2=gh*(K.hot?1+.06*Math.sin(now/70):1);
-   ctx.fillStyle='#000';ctx.fillRect(cx-w2/2-3,cy-h2/2-3,w2+6,h2+6);ctx.fillStyle=K.hot?'#3a0c0a':'#1c1a17';ctx.fillRect(cx-w2/2,cy-h2/2,w2,h2);
-   if(K.f>0){const fh=h2*K.f;ctx.fillStyle=K.hot?'#e0402e':K.f>.7?'#d9a42b':'#7fd0e8';ctx.fillRect(cx-w2/2,cy+h2/2-fh,w2,fh)}
-   ctx.fillStyle='#000';for(let i=1;i<5;i++)ctx.fillRect(cx-w2/2,cy-h2/2+h2*i/5-1,w2,2)}
+   // gothic restyle: an iron-banded vial of cold liquid with a bone skull stopper; it boils red and cracks when overheated
+   const L=cx-w2/2,T=cy-h2/2;if(K.hot){ctx.save();ctx.globalAlpha=.35+.25*Math.sin(now/70);ctx.fillStyle='#c8302a';ctx.fillRect(L-6,T-6,w2+12,h2+12);ctx.restore()}
+   ctx.fillStyle='#000';ctx.beginPath();ctx.moveTo(L-3,T+2);ctx.lineTo(L+w2/2,T-5);ctx.lineTo(L+w2+3,T+2);ctx.lineTo(L+w2+3,T+h2+3);ctx.lineTo(L-3,T+h2+3);ctx.closePath();ctx.fill();
+   ctx.fillStyle=K.hot?'#2a0806':'#141618';ctx.fillRect(L,T+2,w2,h2-2);
+   if(K.f>0){const fh=(h2-2)*K.f,col=K.hot?'#e0402e':K.f>.7?'#d9a42b':'#7fb8c8';ctx.fillStyle=col;ctx.fillRect(L,T+h2-fh,w2,fh);ctx.fillStyle='rgba(0,0,0,.35)';ctx.fillRect(L+w2*.55,T+h2-fh,w2*.45,fh);
+     ctx.fillStyle='rgba(239,227,196,.75)';for(let i=0;i<3;i++){const bt=((now/(K.hot?260:900))+i/3)%1,by2=T+h2-bt*fh;if(fh>6)ctx.fillRect(L+2+i*3%(w2-4),by2,2,2)}}
+   ctx.fillStyle='#000';for(const f2 of[.33,.66])ctx.fillRect(L-3,T+h2*f2-1,w2+6,3);
+   if(K.hot){ctx.strokeStyle='#000';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(L+2,T+h2*.2);ctx.lineTo(L+w2*.6,T+h2*.32);ctx.lineTo(L+w2*.3,T+h2*.45);ctx.moveTo(L+w2-2,T+h2*.6);ctx.lineTo(L+w2*.4,T+h2*.7);ctx.stroke()}
+   {const sx=cx,sy=T-8,r=6;ctx.beginPath();ctx.arc(sx,sy,r,Math.PI,0);ctx.lineTo(sx+r*.7,sy+r*.7);ctx.lineTo(sx-r*.7,sy+r*.7);ctx.closePath();ctx.fillStyle='#efe3c4';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#000';ctx.stroke();
+     ctx.fillStyle=K.hot?'#c8302a':'#000';ctx.fillRect(sx-3.5,sy-1,2.5,2.5);ctx.fillRect(sx+1,sy-1,2.5,2.5)}}
 }
 function drawToast(now){const a=now-toastAt;if(a>1600)return;const al=Math.min(1,a/120,(1600-a)/300);ctx.save();ctx.globalAlpha=al;
   ctx.font=F(18);const w=ctx.measureText(toastMsg).width+36,h=42,y=PF.safeTop()+96;ctx.translate(cw/2,y);ctx.rotate(-.03);
