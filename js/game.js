@@ -72,14 +72,14 @@ function gameOver(win){SND.over(win);
 // which tier a new monster is: the player's level sets the top tier (Lv6 → tiers 1–5), and the odds fall off as a power law,
 // weight(t) ∝ (t+1)^-SPAWN_POW, so the smallest monsters always make up the bulk.
 const SPAWN_POW=1.1;
-function spawnTop(){return Math.min(TIERS.length-2,Math.max(0,lvl-2)+M.top)}   // Lv6 → tiers 1–5
+function spawnTop(){return Math.min(TIERS.length-2,Math.max(0,stage-1)+M.top)}   // stage = highest tier ever reached, never drops (jinhao): stage 6 → tiers 1–5
 function pickTier(){const t0=Math.min(M.noBlue?1:0,spawnTop()),top=Math.max(t0,spawnTop());let sum=0;const w=[];
   for(let t=t0;t<=top;t++){w.push(Math.pow(t-t0+1,-SPAWN_POW));sum+=w[w.length-1]}let r=Math.random()*sum;for(let k=0;k<w.length;k++){r-=w[k];if(r<=0)return t0+k}return top}
 function spawnWave(){
   // monsters arrive in small same-tier groups from one side
-  if(time<16){const side=Math.random()<.5?-1:1,t=pickTier();for(let i=0;i<3;i++)queue.push({d:i*.45,t,side});return}   // opening: one slow group at a time
-  if(time<40){const side=Math.random()<.5?-1:1,t=pickTier();for(let i=0;i<3;i++)queue.push({d:i*.35,t,side});return}
-  const groups=1+Math.floor(Math.random()*Math.min(3,1+(time-40)/40));
+  if(stage<1&&time<16){const side=Math.random()<.5?-1:1,t=pickTier();for(let i=0;i<3;i++)queue.push({d:i*.45,t,side});return}   // opening: one slow group at a time
+  if(stage<2&&time<40){const side=Math.random()<.5?-1:1,t=pickTier();for(let i=0;i<3;i++)queue.push({d:i*.35,t,side});return}
+  const groups=1+Math.floor(stage/2)+Math.floor(Math.random()*Math.min(3,1+stage/2));   // higher stage: more monsters per wave
   let d=0;for(let g=0;g<groups;g++){const t=pickTier();
     let n=Math.random()<.45?2:Math.random()<.5?3:1;const side=Math.random()<.5?-1:1;for(let i=0;i<n;i++){queue.push({d,t,side});d+=.28}d+=.4}
 }
@@ -281,7 +281,7 @@ function step(dt){
   if(M.meteor){meteorT-=dt;if(meteorT<=0){meteorT=15;const t=Math.max(1,stage),x=(Math.random()-.5)*vw*.6;mkFruit(t,x,VH/2+TIERS[t].r,0,-1.5);float(x,VH/2-1.2,'坠星魔','#e0a63a',20)}}
   time+=dt;if(M.hpRegen)hp=Math.min(HPM(),hp+dt*M.hpRegen*P.heal);
   spawnT-=dt;if(spawnT<=0){const crowd=fruits.filter(f=>!f.dead&&!f.boss).length;   // hold back while the screen is crowded or the boss is up
-    if(boss||crowd>=11)spawnT=.8;else{spawnWave();spawnT=P.spawn*M.spawn*(.75+Math.random()*.5)*Math.max(.55,1-time/240)*(time<16?1.9:time<40?1.35:1)}}
+    if(boss||crowd>=11+stage*2)spawnT=.8;else{spawnWave();spawnT=P.spawn*M.spawn*(.75+Math.random()*.5)*Math.max(.35,1-.1*stage)*(stage<1&&time<16?1.9:stage<2&&time<40?1.35:1)}}   // higher stage: faster waves
   for(const q of queue){q.d-=dt;if(q.d<=0){launch(q.t,q.side);q.done=1}}queue=queue.filter(q=>!q.done);
   updatePets(dt);growThorns(dt);
   if(boss)bossStep(dt);
@@ -321,7 +321,7 @@ function step(dt){
   }
   fruits=fruits.filter(f=>!f.dead);breakThorns();
   // progress = the highest monster alive right now; losing it drops the progress back
-  {const lm=fruits.reduce((m,f)=>Math.max(m,f.t),0);maxTier=lm}
+  {const lm=fruits.reduce((m,f)=>Math.max(m,f.t),0);maxTier=Math.max(maxTier,lm,stage)}   // progress never goes back
   for(const p of pads){if(p.dur)p.flash=Math.max(0,p.flash-dt);else p.life-=dt}pads=pads.filter(p=>p.life>0);
 }
 // ---------- swallowing: a monster that touches one of its own tier swallows it ----------
