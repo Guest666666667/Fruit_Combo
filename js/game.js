@@ -61,7 +61,7 @@ function clearAll(){
   fruits=[];halves=[];drops=[];pads=[];floats=[];trails=[];queue=[];stroke=null;pets=[];webs=[];nuts=[];
 }
 function start(){boss=null;
-  clearAll();M={...M0};lit=new Set();pts=0;meteorT=20;slowT=0;PN={};PL={};lvl=0;xp=0;xpT7=-1;pend=0;stage=0;hp=HPMAX;charge=0;time=0;spawnT=1.4;growT=[];hitStop=0;hurtT=0;endT=0;bestCombo=0;maxTier=0;peak=0;merges=0;cuts=0;hudKey='';
+  clearAll();M={...M0};lit=new Set();pts=0;meteorT=20;slowT=0;PN={};PL={};lvl=0;xp=0;xpT7=-1;pend=0;stage=0;hp=HPMAX;charge=0;time=0;spawnT=1.4;growT=[];growBank=0;hitStop=0;hurtT=0;endT=0;bestCombo=0;maxTier=0;peak=0;merges=0;cuts=0;hudKey='';
   ov=null;over=null;SND.level(0);state='play';   // no free companion or blessing at the start: both come only from reaching new stages
 }
 function endRun(win){if(state!=='play')return;state='won';endWin=win;endT=win?1.5:1.7;shakeT=.6;hitStop=0;if(!win)hurtT=1}
@@ -112,7 +112,8 @@ function slice(f,a,b,chain){const st=stroke||{combo:0};
   juice(f.t,f.x,f.y,8+f.t*2);
   // killing heals nothing by itself; only the 斩 ring's 饮血 gives a little back on combos
   st.combo++;bestCombo=Math.max(bestCombo,st.combo);if(st.combo>=3)stopFor(.05);const th=M.combo?2:3,isCombo=st.combo>=th,mult=isCombo?(M.combo?2:1.5):1;
-  charge=Math.min(CAP(),charge+(P.cutCharge+M.cutCharge)*M.cutMul*mult);
+  if(M.killGrow)growNow(M.killGrow);   // 斩魔充能: each kill grows or mends a thorn segment at once
+  if(M.cutCharge){growBank+=M.cutCharge*(M.cutMul||1)*mult;while(growBank>=1){growBank--;growNow(1)}}   // 斩魔充能-style blessings: kills grow thorns instantly
   if(M.leech&&st.combo>=2){const before=hp;hp=Math.min(HPM(),hp+1*P.heal);if(hp>before)float(f.x,f.y+f.r,'+1 城防','#8fb04a',18)}
   if(M.steady&&f.t>=3){const h=Math.round((f.t-2)*P.heal),before=hp;hp=Math.min(HPM(),hp+h);if(hp>before)float(f.x,f.y+f.r+.4,'+'+Math.round(hp-before)+' 城防','#8fb04a',18)}   // 沉着应对: stage 4+ kills heal (stage - 3)
   if(M.flow&&Math.random()<M.flow&&petReset())float(f.x,f.y+f.r+1.2,'顺势','#d8382c',18);
@@ -139,18 +140,6 @@ function breakThorns(){for(let n=0;n<12;n++){const L=pads.filter(p=>p.brk&&p.lif
     splat((a.x+b.x)/2,(a.y+b.y)/2,0,Math.atan2(b.y-a.y,b.x-a.x)+Math.PI/2);SND.lose(false);p.life=0;
     if(i>=1)mkThorn(p.pts.slice(0,i+1),[p.ends[0],'cut'],p.seg.slice(0,i));
     if(p.pts.length-i-1>=2)mkThorn(p.pts.slice(i+1),['cut',p.ends[1]],p.seg.slice(i+1))}}}
-function startPiece(w){if(charge<.02){if(!stroke.warned){stroke.warned=1;float(w.x,w.y+.6,THORN_NAME+'耗尽','#c8302a',18)}return}stroke.piece={wpts:[clampZ(w)],len:0,spent:0}}
-function addPiecePt(w){const pc=stroke.piece,q=clampZ(w),l=pc.wpts[pc.wpts.length-1],d=Math.hypot(q.x-l.x,q.y-l.y);if(d<.15)return;
-  const k=thornCost(),cost=d*k;
-  if(cost>=charge){const fr=charge/cost;pc.wpts.push({x:l.x+(q.x-l.x)*fr,y:l.y+(q.y-l.y)*fr});pc.len+=d*fr;pc.spent+=charge;charge=0;finishPiece();return}
-  charge-=cost;pc.spent+=cost;pc.wpts.push(q);pc.len+=d}
-function finishPiece(){const pc=stroke&&stroke.piece;if(!pc)return;stroke.piece=null;let pts=pc.wpts;
-  if(pc.len<PADMIN*.6){charge+=pc.spent;const need=PADMIN*thornCost();if(charge<need)return;charge-=need;const c=pts[pts.length-1];pts=[{x:c.x-PADMIN/2,y:c.y},{x:c.x+PADMIN/2,y:c.y}]}
-  pts=smoothLine(pts);
-  for(const e of[0,pts.length-1]){const n=nearThorn(pts[e].x,pts[e].y);if(n&&n.d<SNAP)pts[e]={x:n.x,y:n.y}}   // ends snap onto nearby thorns so the vines join up
-  mkThorn(resample(pts));SND.net();if(!(tut&2)){tut|=2;PF.set('fc-tut',tut)}}
-// Chaikin smoothing (2 passes, ends kept) turns a shaky finger line into a clean vine
-function smoothLine(p){for(let k=0;k<2&&p.length>2;k++){const o=[p[0]];for(let i=0;i<p.length-1;i++){const a=p[i],b=p[i+1];o.push({x:a.x*.75+b.x*.25,y:a.y*.75+b.y*.25},{x:a.x*.25+b.x*.75,y:a.y*.25+b.y*.75})}o.push(p[p.length-1]);p=o}return p}   // thorns stay until their segments are worn through
 // ---------- self-growing thorns (jinhao): the player only slashes; 荆魂 grows the thorn line by itself ----------
 // The line runs across the defence zone at thornY(x). Every growth tick, if there is enough 荆魂:
 //  1) fill a gap, nearest first to whatever monster is falling toward the line (vines extend from existing ends, so they stay joined);
@@ -158,24 +147,27 @@ function smoothLine(p){for(let k=0;k<2&&p.length>2;k++){const o=[p[0]];for(let i
 // THORN_LAYERS rows across the defence zone (3 by default, more from blessings via M.layers); each row grows on its own clock.
 const thornLayers=()=>Math.min(5,3+(M.layers||0));
 const thornY=(x,L)=>{const n=thornLayers(),lo=-VH/2+1.8,hi=zoneTop()-1.1,k=n>1?L/(n-1):.5;return lo+(hi-lo)*k+Math.sin(x*1.3+L*1.7)*.15};   // rows from just above the HP bar up to the wall
-let growT=[];const GROW_EVERY=.44;   // seconds per new segment, per layer
+let growT=[];
 function thornCovered(x,w,L){const y=thornY(x,L);for(const p of pads){if(!p.dur||p.life<=0)continue;for(let i=1;i<p.pts.length;i++){if(p.seg[i-1]<=0)continue;const q=segDist(x,y,p.pts[i-1].x,p.pts[i-1].y,p.pts[i].x,p.pts[i].y);if(q.d<w*.3)return true}}return false}
-function growThorns(dt){const n=thornLayers();for(let L=0;L<n;L++){if(growT[L]==null)growT[L]=GROW_EVERY*L/n;growT[L]-=dt;if(growT[L]<=0){growT[L]+=GROW_EVERY;growLayer(L)}}}
+// thorns have three stats (jinhao): count = rows (thornLayers), quality = durability (P.padLife×M.netLife), speed = growEvery()
+const growEvery=()=>P.growEvery/Math.max(.2,M.growSpd||1);   // seconds per new segment, per row
+let growBank=0;
+function growNow(n){const k=thornLayers();for(let i=0;i<n;i++)growLayer(Math.floor(Math.random()*k))}
+function growThorns(dt){const n=thornLayers(),E=growEvery();for(let L=0;L<n;L++){if(growT[L]==null)growT[L]=E*L/n;growT[L]-=dt;if(growT[L]<=0){growT[L]+=E;growLayer(L)}}}
 function growLayer(Ly){
-  const segCost=SEGLEN*thornCost();
   const n=Math.max(4,Math.round(vw/SEGLEN)),w=vw/n,gaps=[];for(let i=0;i<n;i++){const cx=-vw/2+w*(i+.5);if(!thornCovered(cx,w,Ly))gaps.push(i)}
-  if(gaps.length){if(charge<segCost)return;
+  if(gaps.length){
     const threats=fruits.filter(f=>!f.dead&&!f.boss&&!f.held&&f.vy<0&&f.y<zoneTop()+4);   // grow toward the danger first
     const score=i=>{const cx=-vw/2+w*(i+.5);let s=Math.abs(cx)*.05;for(const f of threats)s-=4/(1+Math.abs(f.x-cx)+Math.max(0,f.y-zoneTop())*.5);return s};
     const i=gaps.sort((a,b)=>score(a)-score(b))[0],x0=-vw/2+w*i,x1=x0+w,a={x:x0,y:thornY(x0,Ly)},b={x:x1,y:thornY(x1,Ly)};
-    charge-=segCost;const L=Math.round(P.padLife*M.netLife);
+    const L=Math.round(P.padLife*M.netLife);
     for(const p of pads){if(!p.dur||p.life<=0)continue;const s0=p.pts[0],s1=p.pts[p.pts.length-1];
       if(Math.hypot(s1.x-a.x,s1.y-a.y)<.05){p.pts.push(b);p.seg.push(L);p.ends[1]='open';grown(b);joinVines(p);return}
       if(Math.hypot(s0.x-b.x,s0.y-b.y)<.05){p.pts.unshift(a);p.seg.unshift(L);p.ends[0]='open';grown(a);for(const o of pads)if(o!==p&&o.dur&&o.life>0){const e=o.pts[o.pts.length-1];if(Math.hypot(e.x-a.x,e.y-a.y)<.05){joinVines(o);break}}return}}
     mkThorn([a,b]);grown(a);return}
   // no gaps in this row: mend its most worn segment
   let wp=null,wi=-1,wk=.75;for(const p of pads){if(!p.dur||p.life<=0)continue;p.seg.forEach((v,i)=>{const k=v/p.max,m=p.pts[i];if(v>0&&k<wk&&Math.abs(m.y-thornY(m.x,Ly))<.05){wk=k;wp=p;wi=i}})}
-  if(wp&&charge>=segCost*.5){charge-=segCost*.5;wp.seg[wi]=Math.min(wp.max,wp.seg[wi]+wp.max*.5)}}
+  if(wp){wp.seg[wi]=Math.min(wp.max,wp.seg[wi]+wp.max*.5)}}
 function grown(q){juice(0,q.x,q.y,2)}
 // when a vine's end reaches the start of another, they become one vine
 function joinVines(p){const e=p.pts[p.pts.length-1];for(const o of pads){if(o===p||!o.dur||o.life<=0)continue;const s=o.pts[0];
@@ -200,7 +192,6 @@ function endStroke(){if(stroke)stroke.end=performance.now();stroke=null}
 let boss=null;
 function startBoss(f){boss=f;f.r=TIERS[f.t].r;f.boss=1;f.bmax=f.bhp=24;f.ph='rise';f.cd=1.2;f.flash=0;f.ri=-1;f.tr=2;f.pt=[];f.vx=0;f.vy=6;shakeT=.6;SND.boss();stopFor(.12);
   queue=[];for(const o of fruits)if(o!==f&&!o.dead){splat(o.x,o.y,o.t,Math.random()*6);juice(o.t,o.x,o.y,6);killFruit(o)}   // the king swallows the small fry: a clean arena
-  charge=CAP();   // full 荆魂 for the fight
   float(0,2,'夜魇王苏醒了！','#c8302a',34)}
 // The fight is a fixed rotation, so it can be learned:
 //   hover (armoured) → summon burst → dive → [dazed] → rend thorns → dive → [dazed] → …
@@ -259,7 +250,6 @@ function bossHit(f,a,b){const st=stroke||{};if(st.bossT&&time-st.bossT<.2)return
   const hb=f.bhp;f.bhp=Math.max(0,f.bhp-dmg);f.flash=.15;SND.cut(5);stopFor(.05);
   if(hb>f.bmax/2&&f.bhp<=f.bmax/2){shakeT=.5;SND.roar();f.ri=-1;f.wt=Math.min(f.wt,.4)}   // half health: it gets angry and switches to the harder rotation
   splat(f.x,f.y,6,Math.atan2(b.y-a.y,b.x-a.x));juice(f.t,f.x,f.y,8);
-  charge=Math.min(CAP(),charge+P.cutCharge*.5);   // hitting the boss heals nothing
   float(f.x+(Math.random()-.5),f.y+f.r,'-'+dmg,'#efe3c4',22);
   if(f.bhp<=0){killFruit(f);boss=null;cuts++;const an=Math.atan2(b.y-a.y,b.x-a.x);
     for(let i=0;i<3;i++)mkHalf(f.t,f.x,f.y,Math.cos(an+i)*3,4+i,an+i*2);juice(f.t,f.x,f.y,40);endRun(true)}}
@@ -287,7 +277,7 @@ function drawHints(now){if(state!=='play'||ov||boss)return;
 // physics
 function step(dt){
   if(M.meteor){meteorT-=dt;if(meteorT<=0){meteorT=15;const t=Math.max(1,stage),x=(Math.random()-.5)*vw*.6;mkFruit(t,x,VH/2+TIERS[t].r,0,-1.5);float(x,VH/2-1.2,'坠星魔','#e0a63a',20)}}
-  time+=dt;charge=Math.min(CAP(),charge+dt*M.regen/P.recharge);if(M.hpRegen)hp=Math.min(HPM(),hp+dt*M.hpRegen*P.heal);
+  time+=dt;if(M.hpRegen)hp=Math.min(HPM(),hp+dt*M.hpRegen*P.heal);
   spawnT-=dt;if(spawnT<=0){const crowd=fruits.filter(f=>!f.dead&&!f.boss).length;   // hold back while the screen is crowded or the boss is up
     if(boss||crowd>=11)spawnT=.8;else{spawnWave();spawnT=P.spawn*M.spawn*(.75+Math.random()*.5)*Math.max(.55,1-time/240)*(time<16?1.9:time<40?1.35:1)}}
   for(const q of queue){q.d-=dt;if(q.d<=0){launch(q.t,q.side);q.done=1}}queue=queue.filter(q=>!q.done);
@@ -409,7 +399,7 @@ function draw2d(){
     ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x-s,y-s*fl,x-s*2.1,y-s*.4*fl);ctx.quadraticCurveTo(x-s*1.1,y+s*.1,x,y+s*.45);ctx.quadraticCurveTo(x+s*1.1,y+s*.1,x+s*2.1,y-s*.4*fl);ctx.quadraticCurveTo(x+s,y-s*fl,x,y);ctx.fill()}
   
   // the zone edge is the painted wall now; a faint ember glow along its top while there is 荆魂 to grow thorns
-  if(charge>=.05){ctx.globalAlpha=.35+.15*Math.sin(now/400);ctx.fillStyle='#c8452a';ctx.fillRect(0,zy+ch/VH*.1,cw,2);ctx.globalAlpha=1}
+  {ctx.globalAlpha=.35+.15*Math.sin(now/400);ctx.fillStyle='#c8452a';ctx.fillRect(0,zy+ch/VH*.1,cw,2);ctx.globalAlpha=1}
   ctx.font='13px Nunito,sans-serif';ctx.textAlign='right';ctx.fillStyle='rgba(239,227,196,.6)';
   
   for(const p of pads){if(p.cat)continue;const sp=p.pts.map(q=>toS(q.x,q.y)),kk=i=>p.dur?Math.max(0,p.seg[Math.min(i,p.seg.length-1)]/p.max):1,
