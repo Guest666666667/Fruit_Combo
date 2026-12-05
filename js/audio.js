@@ -1,4 +1,4 @@
-// 切合果园 · Sound: original gothic music loop and effects, synthesised with Web Audio (no audio files).
+// 夜魇防线 · Sound: original gothic music loop and effects, synthesised with Web Audio (no audio files).
 // All game files share one global scope and load in order: data, platform, audio, render, game, ui.
 // ================= sound: an original gothic loop and effects, all synthesised (no audio files) =================
 const SND=(()=>{

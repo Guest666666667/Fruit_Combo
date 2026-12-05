@@ -1,4 +1,4 @@
-// 切合果园 · Platform layer: the only browser-touching code. A WeChat mini-game build swaps this file for wx.* equivalents.
+// 夜魇防线 · Platform layer: the only browser-touching code. A WeChat mini-game build swaps this file for wx.* equivalents.
 // All game files share one global scope and load in order: data, platform, audio, render, game, ui.
 // ---------- platform layer: the only code that touches the browser. A WeChat mini-game build swaps these for wx.* APIs ----------
 const PF={

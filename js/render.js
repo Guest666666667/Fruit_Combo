@@ -1,4 +1,4 @@
-// 切合果园 · Rendering setup: three.js scene, toon fruit materials, painted background.
+// 夜魇防线 · Rendering setup: three.js scene, toon fruit materials, painted background.
 // All game files share one global scope and load in order: data, platform, audio, render, game, ui.
 // three setup
 const renderer=new THREE.WebGLRenderer({canvas:PF.screen,antialias:true});renderer.autoClear=false;

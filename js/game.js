@@ -1,4 +1,4 @@
-// 切合果园 · Game state, flow, slicing, vine nets, physics, merging, in-play 2D effects and the main loop.
+// 夜魇防线 · Game state, flow, slicing, vine nets, physics, merging, in-play 2D effects and the main loop.
 // All game files share one global scope and load in order: data, platform, audio, render, game, ui.
 // state
 let state='menu',fruits=[],halves=[],drops=[],pads=[],floats=[],trails=[],queue=[];

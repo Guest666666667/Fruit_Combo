@@ -1,4 +1,4 @@
-// 切合果园 · companion art + animation. Gothic comic style: thick ink outline, flat colour, one hard shadow, bone highlights.
+// 夜魇防线 · companion art + animation. Gothic comic style: thick ink outline, flat colour, one hard shadow, bone highlights.
 // critter(c,x,y,s,k,face,A): c = 2D context, s = body radius in px, face = 1 right / -1 left,
 // A = animation state {t:seconds, mv:0..1 moving, st:'idle'|..., act:0..1 action progress, rot, ph}. A number (old icon calls) = idle.
 // drawPets(now) draws every companion on the field; it only reads pet state (updatePets in data.js owns the behaviour).

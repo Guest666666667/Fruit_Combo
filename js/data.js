@@ -1,4 +1,4 @@
-// 切合果园 · Game data: fruit tiers, tuning defaults, blessing cards and tree, animal companions (logic + drawing).
+// 夜魇防线 · Game data: fruit tiers, tuning defaults, blessing cards and tree, animal companions (logic + drawing).
 // All game files share one global scope and load in order: data, platform, audio, render, game, ui.
 const TIERS=[
  {n:'墨团',c:0x3f5a5e,f:0x9fe0c0,r:.30,v:10},

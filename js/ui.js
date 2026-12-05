@@ -1,4 +1,4 @@
-// 切合果园 · Canvas UI: buttons, panels, HUD, menu, pick, blessing popups, tuning sheet, input routing.
+// 夜魇防线 · Canvas UI: buttons, panels, HUD, menu, pick, blessing popups, tuning sheet, input routing.
 // All game files share one global scope and load in order: data, platform, audio, render, game, ui.
 // ================= canvas UI: everything the player sees outside the 3D fruit is drawn here =================
 const FS=1.2;   // global text scale: every size passed to txt/para/F is multiplied by this
