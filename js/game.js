@@ -8,11 +8,11 @@ let hitStop=0,hurtT=0,endT=0,endWin=false,bestCombo=0,tut=+PF.get('fc-tut')||0; 
 // ---------- experience (jinhao 2026-12-05): kills level you up, not new stages ----------
 // Each kill gives XPT[tier]: bigger monsters are worth far more, so letting them grow before the cut pays.
 // XPN = total xp for levels 1–7, tuned so a player who kills everything levels at about 10s, 30s, 1m, 1.5m, 2m, 2.5m, 3m.
-// After level 7 each step costs twice the previous one, without end; enemies also start to speed up slowly.
+// After level 7 each step costs three times the previous one, without end; enemies also start to speed up slowly.
 // Odd levels: pick a companion. Even levels: a blessing point (no popup once the tree is full).
-const XPT=[1,3,9,27,81,243,729],XPN=[8,45,190,950,3000,5200,8000];
+const XPT=[1,3,9,27,81,243,729],XPN=[8,32,78,200,450,900,1600];
 let xp=0,xpT7=-1;
-const xpNeed=n=>n<=0?0:n<=XPN.length?XPN[n-1]:XPN[XPN.length-1]+(XPN[6]-XPN[5])*(Math.pow(2,n-XPN.length+1)-2);   // total xp to reach level n
+const xpNeed=n=>n<=0?0:n<=XPN.length?XPN[n-1]:XPN[XPN.length-1]+1500*(Math.pow(3,n-XPN.length)-1);   // total xp to reach level n
 function xpInfo(){const n=lvl,a=xpNeed(n),b=xpNeed(n+1);return{lv:n,cur:xp,from:n?a:0,to:b,f:Math.max(0,Math.min(1,(xp-(n?a:0))/(b-(n?a:0))))}}
 function gainXP(f){if(f.boss)return;xp+=XPT[f.t]*(f.fed?1.5:1)*(M.xp||1);
   while(xp>=xpNeed(lvl+1)){lvl++;SND.level(Math.min(6,lvl));
@@ -61,7 +61,7 @@ function clearAll(){
   fruits=[];halves=[];drops=[];pads=[];floats=[];trails=[];queue=[];stroke=null;pets=[];webs=[];nuts=[];
 }
 function start(){boss=null;
-  clearAll();M={...M0};lit=new Set();pts=0;meteorT=20;slowT=0;PN={};PL={};lvl=0;xp=0;xpT7=-1;pend=0;stage=0;hp=HPMAX;charge=0;time=0;spawnT=1.4;hitStop=0;hurtT=0;endT=0;bestCombo=0;maxTier=0;peak=0;merges=0;cuts=0;hudKey='';
+  clearAll();M={...M0};lit=new Set();pts=0;meteorT=20;slowT=0;PN={};PL={};lvl=0;xp=0;xpT7=-1;pend=0;stage=0;hp=HPMAX;charge=0;time=0;spawnT=1.4;growT=[];hitStop=0;hurtT=0;endT=0;bestCombo=0;maxTier=0;peak=0;merges=0;cuts=0;hudKey='';
   ov=null;over=null;SND.level(0);state='play';   // no free companion or blessing at the start: both come only from reaching new stages
 }
 function endRun(win){if(state!=='play')return;state='won';endWin=win;endT=win?1.5:1.7;shakeT=.6;hitStop=0;if(!win)hurtT=1}
@@ -69,13 +69,18 @@ function gameOver(win){SND.over(win);
   state='over';const rec=win&&(!best||time<best);if(rec){best=time;PF.set('fc-best-time',best)}
   over={win,rec,time,t:performance.now(),info:`斩杀 ${cuts} · 连斩 ${bestCombo} · 最高 ${TIERS[peak].n}`+(ownedText()?'\n'+ownedText():'')};
 }
+// which tier a new monster is: the player's level sets the top tier (Lv6 → tiers 1–5), and the odds fall off as a power law,
+// weight(t) ∝ (t+1)^-SPAWN_POW, so the smallest monsters always make up the bulk.
+const SPAWN_POW=1.5;
+function spawnTop(){return Math.min(TIERS.length-2,Math.max(0,lvl-2)+M.top)}   // Lv6 → tiers 1–5
+function pickTier(){const t0=Math.min(M.noBlue?1:0,spawnTop()),top=Math.max(t0,spawnTop());let sum=0;const w=[];
+  for(let t=t0;t<=top;t++){w.push(Math.pow(t-t0+1,-SPAWN_POW));sum+=w[w.length-1]}let r=Math.random()*sum;for(let k=0;k<w.length;k++){r-=w[k];if(r<=0)return t0+k}return top}
 function spawnWave(){
-  // three of a kind make the next tier, so monsters arrive in small same-tier groups from one side
-  const t0=M.noBlue?2:0;
-  if(time<16){const side=Math.random()<.5?-1:1;for(let i=0;i<3;i++)queue.push({d:i*.45,t:t0,side});return}   // opening: one slow trio at a time
-  if(time<40){const side=Math.random()<.5?-1:1,t=t0+(Math.random()<.3?1:0);for(let i=0;i<3;i++)queue.push({d:i*.35,t,side});return}
-  const groups=1+Math.floor(Math.random()*Math.min(3,1+(time-40)/40)),top=Math.min(6,P.top+M.top,2+Math.floor((time-40)/20)+M.top);
-  let d=0;for(let g=0;g<groups;g++){const t=Math.max(t0,Math.floor(Math.pow(Math.random(),Math.max(.7,1.3-.2*M.top))*(top+1)));
+  // monsters arrive in small same-tier groups from one side
+  if(time<16){const side=Math.random()<.5?-1:1,t=pickTier();for(let i=0;i<3;i++)queue.push({d:i*.45,t,side});return}   // opening: one slow group at a time
+  if(time<40){const side=Math.random()<.5?-1:1,t=pickTier();for(let i=0;i<3;i++)queue.push({d:i*.35,t,side});return}
+  const groups=1+Math.floor(Math.random()*Math.min(3,1+(time-40)/40));
+  let d=0;for(let g=0;g<groups;g++){const t=pickTier();
     let n=Math.random()<.45?2:Math.random()<.5?3:1;const side=Math.random()<.5?-1:1;for(let i=0;i<n;i++){queue.push({d,t,side});d+=.28}d+=.4}
 }
 function launch(t,sd){
@@ -150,29 +155,31 @@ function smoothLine(p){for(let k=0;k<2&&p.length>2;k++){const o=[p[0]];for(let i
 // The line runs across the defence zone at thornY(x). Every growth tick, if there is enough 荆魂:
 //  1) fill a gap, nearest first to whatever monster is falling toward the line (vines extend from existing ends, so they stay joined);
 //  2) otherwise mend the most worn segment.
-const thornY=x=>-VH/2+VH*P.zone*.42+Math.sin(x*1.3)*.18;
-let growT=0;
-function thornCovered(x,w){const y=thornY(x);for(const p of pads){if(!p.dur||p.life<=0)continue;for(let i=1;i<p.pts.length;i++){if(p.seg[i-1]<=0)continue;const q=segDist(x,y,p.pts[i-1].x,p.pts[i-1].y,p.pts[i].x,p.pts[i].y);if(q.d<w*.3)return true}}return false}
-function growThorns(dt){growT-=dt;if(growT>0)return;growT=.22;
+// THORN_LAYERS rows across the defence zone (3 by default, more from blessings via M.layers); each row grows on its own clock.
+const thornLayers=()=>Math.min(5,3+(M.layers||0));
+const thornY=(x,L)=>{const n=thornLayers(),lo=-VH/2+1.8,hi=zoneTop()-1.1,k=n>1?L/(n-1):.5;return lo+(hi-lo)*k+Math.sin(x*1.3+L*1.7)*.15};   // rows from just above the HP bar up to the wall
+let growT=[];const GROW_EVERY=.44;   // seconds per new segment, per layer
+function thornCovered(x,w,L){const y=thornY(x,L);for(const p of pads){if(!p.dur||p.life<=0)continue;for(let i=1;i<p.pts.length;i++){if(p.seg[i-1]<=0)continue;const q=segDist(x,y,p.pts[i-1].x,p.pts[i-1].y,p.pts[i].x,p.pts[i].y);if(q.d<w*.3)return true}}return false}
+function growThorns(dt){const n=thornLayers();for(let L=0;L<n;L++){if(growT[L]==null)growT[L]=GROW_EVERY*L/n;growT[L]-=dt;if(growT[L]<=0){growT[L]+=GROW_EVERY;growLayer(L)}}}
+function growLayer(Ly){
   const segCost=SEGLEN*thornCost();
-  const n=Math.max(4,Math.round(vw/SEGLEN)),w=vw/n,gaps=[];for(let i=0;i<n;i++){const cx=-vw/2+w*(i+.5);if(!thornCovered(cx,w))gaps.push(i)}
+  const n=Math.max(4,Math.round(vw/SEGLEN)),w=vw/n,gaps=[];for(let i=0;i<n;i++){const cx=-vw/2+w*(i+.5);if(!thornCovered(cx,w,Ly))gaps.push(i)}
   if(gaps.length){if(charge<segCost)return;
     const threats=fruits.filter(f=>!f.dead&&!f.boss&&!f.held&&f.vy<0&&f.y<zoneTop()+4);   // grow toward the danger first
     const score=i=>{const cx=-vw/2+w*(i+.5);let s=Math.abs(cx)*.05;for(const f of threats)s-=4/(1+Math.abs(f.x-cx)+Math.max(0,f.y-zoneTop())*.5);return s};
-    const i=gaps.sort((a,b)=>score(a)-score(b))[0],x0=-vw/2+w*i,x1=x0+w,a={x:x0,y:thornY(x0)},b={x:x1,y:thornY(x1)};
+    const i=gaps.sort((a,b)=>score(a)-score(b))[0],x0=-vw/2+w*i,x1=x0+w,a={x:x0,y:thornY(x0,Ly)},b={x:x1,y:thornY(x1,Ly)};
     charge-=segCost;const L=Math.round(P.padLife*M.netLife);
-    // extend a neighbouring vine if one ends here, so the line grows as one piece
     for(const p of pads){if(!p.dur||p.life<=0)continue;const s0=p.pts[0],s1=p.pts[p.pts.length-1];
-      if(Math.hypot(s1.x-a.x,s1.y-a.y)<.2){p.pts.push(b);p.seg.push(L);p.ends[1]='open';grown(b);joinVines(p);return}
-      if(Math.hypot(s0.x-b.x,s0.y-b.y)<.2){p.pts.unshift(a);p.seg.unshift(L);p.ends[0]='open';grown(a);for(const o of pads)if(o!==p&&o.dur&&o.life>0){const e=o.pts[o.pts.length-1];if(Math.hypot(e.x-a.x,e.y-a.y)<.2){joinVines(o);break}}return}}
+      if(Math.hypot(s1.x-a.x,s1.y-a.y)<.05){p.pts.push(b);p.seg.push(L);p.ends[1]='open';grown(b);joinVines(p);return}
+      if(Math.hypot(s0.x-b.x,s0.y-b.y)<.05){p.pts.unshift(a);p.seg.unshift(L);p.ends[0]='open';grown(a);for(const o of pads)if(o!==p&&o.dur&&o.life>0){const e=o.pts[o.pts.length-1];if(Math.hypot(e.x-a.x,e.y-a.y)<.05){joinVines(o);break}}return}}
     mkThorn([a,b]);grown(a);return}
-  // no gaps: mend the most worn segment
-  let wp=null,wi=-1,wk=.75;for(const p of pads){if(!p.dur||p.life<=0)continue;p.seg.forEach((v,i)=>{const k=v/p.max;if(v>0&&k<wk){wk=k;wp=p;wi=i}})}
+  // no gaps in this row: mend its most worn segment
+  let wp=null,wi=-1,wk=.75;for(const p of pads){if(!p.dur||p.life<=0)continue;p.seg.forEach((v,i)=>{const k=v/p.max,m=p.pts[i];if(v>0&&k<wk&&Math.abs(m.y-thornY(m.x,Ly))<.05){wk=k;wp=p;wi=i}})}
   if(wp&&charge>=segCost*.5){charge-=segCost*.5;wp.seg[wi]=Math.min(wp.max,wp.seg[wi]+wp.max*.5)}}
 function grown(q){juice(0,q.x,q.y,2)}
 // when a vine's end reaches the start of another, they become one vine
 function joinVines(p){const e=p.pts[p.pts.length-1];for(const o of pads){if(o===p||!o.dur||o.life<=0)continue;const s=o.pts[0];
-  if(Math.hypot(s.x-e.x,s.y-e.y)<.2){p.pts.push(...o.pts.slice(1));p.seg.push(...o.seg);p.ends[1]=o.ends[1];p.max=Math.max(p.max,o.max);o.life=0;return}}}
+  if(Math.hypot(s.x-e.x,s.y-e.y)<.05){p.pts.push(...o.pts.slice(1));p.seg.push(...o.seg);p.ends[1]=o.ends[1];p.max=Math.max(p.max,o.max);o.life=0;return}}}
 
 function beginStroke(p){p.t=performance.now();
   const w=toW(p.x,p.y);
@@ -322,7 +329,7 @@ function step(dt){
   }
   fruits=fruits.filter(f=>!f.dead);breakThorns();
   // progress = the highest monster alive right now; losing it drops the progress back
-  {const lm=fruits.reduce((m,f)=>Math.max(m,f.t),0);if(lm<maxTier){if(maxTier>=2)float(0,VH/2-4.4,TIERS[maxTier].n+'没了 · 进度回落到 '+TIERS[lm].n,'#c8302a',20)}maxTier=lm}
+  {const lm=fruits.reduce((m,f)=>Math.max(m,f.t),0);maxTier=lm}
   for(const p of pads){if(p.dur)p.flash=Math.max(0,p.flash-dt);else p.life-=dt}pads=pads.filter(p=>p.life>0);
 }
 // ---------- swallowing: a monster that touches one of its own tier swallows it ----------
