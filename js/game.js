@@ -6,15 +6,17 @@ let hp=HPMAX,best=0,charge=4,time=0,spawnT=.6,maxTier=0,peak=0,stroke=null,uid=0
 best=+PF.get('fc-best-time')||0;
 let hitStop=0,hurtT=0,endT=0,endWin=false,bestCombo=0,tut=+PF.get('fc-tut')||0;   // tut bits: 1 = has cut, 2 = has grown a thorn
 // ---------- experience (jinhao 2026-12-05): kills level you up, not new stages ----------
-// Each kill gives XPT[tier]: bigger monsters are worth far more, so letting them grow before the cut pays.
-// XPN = total xp for levels 1–7, tuned so a player who kills everything levels at about 10s, 30s, 1m, 1.5m, 2m, 2.5m, 3m.
-// After level 7 each step costs three times the previous one, without end; enemies also start to speed up slowly.
+// Kill xp (jinhao): tier n gives 20^(n-1) (1, 20, 400, 8000 …), far more than the xp of the minions it swallowed, so keeping big monsters pays.
+// Level step L-1 → L costs 10·20^((L-1)/2), rounded to 2 digits (10, 45, 200, 890, 4000 …): about two levels per monster tier.
+// Monster xp stops at the top tier while steps keep growing, so late levels get very slow on purpose; no cap. Enemies speed up after Lv7.
 // Odd levels: pick a companion. Even levels: a blessing point (no popup once the tree is full).
-const XPT=[1,3,9,27,81,243,729],XPN=[8,32,78,200,450,900,1600];
+const XPT=[0,1,2,3,4,5,6,7].map(t=>Math.pow(20,t));
 let xp=0,xpT7=-1;
-const xpNeed=n=>n<=0?0:n<=XPN.length?XPN[n-1]:XPN[XPN.length-1]+1500*(Math.pow(3,n-XPN.length)-1);   // total xp to reach level n
+const sig2=v=>{const e=Math.pow(10,Math.max(0,Math.floor(Math.log10(v))-1));return Math.round(v/e)*e};
+const XPC=[0];for(let L=1;L<=80;L++)XPC.push(XPC[L-1]+sig2(10*Math.pow(20,(L-1)/2)));
+const xpNeed=n=>n<=0?0:XPC[Math.min(n,XPC.length-1)];   // total xp to reach level n
 function xpInfo(){const n=lvl,a=xpNeed(n),b=xpNeed(n+1);return{lv:n,cur:xp,from:n?a:0,to:b,f:Math.max(0,Math.min(1,(xp-(n?a:0))/(b-(n?a:0))))}}
-function gainXP(f){if(f.boss)return;xp+=XPT[f.t]*(f.fed?1.5:1)*(M.xp||1);
+function gainXP(f){if(f.boss)return;xp+=XPT[f.t]*(M.xp||1);
   while(xp>=xpNeed(lvl+1)){lvl++;SND.level(Math.min(6,lvl));
     if(lvl%2&&PK.some(petAvail))pend++;else pts++;
     if(lvl===7)xpT7=time;float(0,VH/2-4.2,'升级 Lv'+lvl,'#e8c547',26)}}
