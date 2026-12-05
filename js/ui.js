@@ -5,7 +5,7 @@ const FS=1.2;   // global text scale: every size passed to txt/para/F is multipl
 // two faces only: angular brush title face for big text (>=17, or w==='T'), system sans for small text (w==='B' forces it). No faux bold.
 const F=(s,w)=>`${Math.round(s*FS)}px ${(w==='T'||(w!=='B'&&s>=17))?PF.fontTitle:PF.font}`;
 const ease=t=>{t=Math.min(1,Math.max(0,t));const c=1.7;return 1+(c+1)*Math.pow(t-1,3)+c*Math.pow(t-1,2)};
-function rr(x,y,w,h,r){r=Math.min(r,w/2,h/2);ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+function rr(x,y,w,h,r){w=Math.max(0,w);h=Math.max(0,h);r=Math.max(0,Math.min(r,w/2,h/2));ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
 function txt(s,x,y,size,col,align,stroke,w){ctx.font=F(size,w);ctx.textAlign=align||'center';ctx.textBaseline='middle';
   if(stroke){ctx.lineJoin='round';ctx.lineWidth=stroke;ctx.strokeStyle='#000000';ctx.strokeText(s,x,y)}ctx.fillStyle=col;ctx.fillText(s,x,y)}
 function wrap(s,maxW,size){ctx.font=F(size);const out=[];let line='';for(const c of s){if(c==='\n'){out.push(line);line='';continue}if(ctx.measureText(line+c).width>maxW&&line){out.push(line);line=c}else line+=c}if(line)out.push(line);return out}
@@ -329,7 +329,7 @@ function scrollHint(x,y,w,h,content){if(content<=h+2)return;const f=h/content,th
   if(scrollY<content-h-4){const g=ctx.createLinearGradient(0,y+h-46,0,y+h);g.addColorStop(0,'rgba(10,8,9,0)');g.addColorStop(1,'rgba(10,8,9,.95)');ctx.fillStyle=g;ctx.fillRect(x,y+h-46,w,46);
     const ax=x+w/2,ay=y+h-14+2*Math.sin(performance.now()/250);ctx.beginPath();ctx.moveTo(ax-9,ay-5);ctx.lineTo(ax,ay+4);ctx.lineTo(ax+9,ay-5);ctx.lineWidth=3;ctx.strokeStyle='#efe3c4';ctx.stroke()}}
 function slider(id,x,y,w,k,mi,ma,st,scrollKey){
-  const v=P[k],f=(v-mi)/(ma-mi);rr(x,y-4,w,8,4);ctx.fillStyle='#ffffff22';ctx.fill();rr(x,y-4,w*f,8,4);ctx.fillStyle='#c8452a';ctx.fill();
+  const v=P[k],f=Math.max(0,Math.min(1,(v-mi)/(ma-mi)));   // clamp: a default outside the slider range must not break drawingrr(x,y-4,w,8,4);ctx.fillStyle='#ffffff22';ctx.fill();rr(x,y-4,w*f,8,4);ctx.fillStyle='#c8452a';ctx.fill();
   ctx.beginPath();ctx.arc(x+w*f,y,11,0,7);ctx.fillStyle='#efe3c4';ctx.fill();ctx.lineWidth=3;ctx.strokeStyle='#5e1a10';ctx.stroke();
   hit(id,x-12,y-20,w+24,40,{drag:p=>{const t=Math.max(0,Math.min(1,(p.x-x*T.s-T.ox)/(w*T.s)));P[k]=+(Math.round((mi+t*(ma-mi))/st)*st).toFixed(3);if(k==='charges')charge=Math.min(charge,CAP())},scrollKey})}
 function drawTune(now){

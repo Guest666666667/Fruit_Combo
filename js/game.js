@@ -146,8 +146,9 @@ function breakThorns(){for(let n=0;n<12;n++){const L=pads.filter(p=>p.brk&&p.lif
 //  1) fill a gap, nearest first to whatever monster is falling toward the line (vines extend from existing ends, so they stay joined);
 //  2) otherwise mend the most worn segment.
 // THORN_LAYERS rows across the defence zone (3 by default, more from blessings via M.layers); each row grows on its own clock.
-const thornLayers=()=>Math.min(5,3+(M.layers||0));
-const thornY=(x,L)=>{const n=thornLayers(),lo=-VH/2+1.8,hi=zoneTop()-1.1,k=n>1?L/(n-1):.5;return lo+(hi-lo)*k+Math.sin(x*1.3+L*1.7)*.15};   // rows from just above the HP bar up to the wall
+const thornLayers=()=>Math.min(5,1+(M.layers||0));   // base: one middle row; blessings add more
+const ROWK=[.5,0,1,.25,.75];   // fixed slots, so adding a row never moves the existing ones: middle first, then bottom, top, …
+const thornY=(x,L)=>{const lo=-VH/2+1.8,hi=zoneTop()-1.1;return lo+(hi-lo)*ROWK[L]+Math.sin(x*1.3+L*1.7)*.15};
 let growT=[];
 function thornCovered(x,w,L){const y=thornY(x,L);for(const p of pads){if(!p.dur||p.life<=0)continue;for(let i=1;i<p.pts.length;i++){if(p.seg[i-1]<=0)continue;const q=segDist(x,y,p.pts[i-1].x,p.pts[i-1].y,p.pts[i].x,p.pts[i].y);if(q.d<w*.3)return true}}return false}
 // thorns have three stats (jinhao): count = rows (thornLayers), quality = durability (P.padLife×M.netLife), speed = growEvery()
