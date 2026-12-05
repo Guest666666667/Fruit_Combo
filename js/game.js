@@ -79,7 +79,7 @@ function spawnWave(){
   // monsters arrive in small same-tier groups from one side
   if(stage<1&&time<16){const side=Math.random()<.5?-1:1,t=pickTier();for(let i=0;i<3;i++)queue.push({d:i*.45,t,side});return}   // opening: one slow group at a time
   if(stage<2&&time<40){const side=Math.random()<.5?-1:1,t=pickTier();for(let i=0;i<3;i++)queue.push({d:i*.35,t,side});return}
-  const groups=1+Math.floor(stage/2)+Math.floor(Math.random()*Math.min(3,1+stage/2));   // higher stage: more monsters per wave
+  const groups=1+Math.floor(stage/4)+Math.floor(Math.random()*Math.min(3,1+stage/4));   // higher stage: more monsters per wave
   let d=0;for(let g=0;g<groups;g++){const t=pickTier();
     let n=Math.random()<.45?2:Math.random()<.5?3:1;const side=Math.random()<.5?-1:1;for(let i=0;i<n;i++){queue.push({d,t,side});d+=.28}d+=.4}
 }
@@ -288,7 +288,7 @@ function step(dt){
   if(M.meteor){meteorT-=dt;if(meteorT<=0){meteorT=15;const t=Math.max(1,stage),x=(Math.random()-.5)*vw*.6;mkFruit(t,x,VH/2+TIERS[t].r,0,-1.5);float(x,VH/2-1.2,'坠星魔','#e0a63a',20)}}
   time+=dt;if(M.hpRegen)hp=Math.min(HPM(),hp+dt*M.hpRegen*P.heal);
   spawnT-=dt;if(spawnT<=0){const crowd=fruits.filter(f=>!f.dead&&!f.boss).length;   // hold back while the screen is crowded or the boss is up
-    if(boss||crowd>=11+stage*2)spawnT=.8;else{spawnWave();spawnT=P.spawn*M.spawn*(.75+Math.random()*.5)*Math.max(.35,1-.1*stage)*(stage<1&&time<16?1.9:stage<2&&time<40?1.35:1)}}   // higher stage: faster waves
+    if(boss||crowd>=11+stage)spawnT=.8;else{spawnWave();spawnT=P.spawn*M.spawn*(.75+Math.random()*.5)*Math.max(.675,1-.05*stage)*(stage<1&&time<16?1.9:stage<2&&time<40?1.35:1)}}   // higher stage: faster waves (growth halved, jinhao)
   for(const q of queue){q.d-=dt;if(q.d<=0){launch(q.t,q.side);q.done=1}}queue=queue.filter(q=>!q.done);
   updatePets(dt);growThorns(dt);
   if(boss)bossStep(dt);
