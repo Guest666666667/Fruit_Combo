@@ -9,11 +9,11 @@ const TIERS=[
  {n:'四瞳',c:0xcfc2a0,f:0xfff0d0,r:.80,v:160},
  {n:'角魔',c:0x6a4a7a,f:0xd0a0ff,r:.92,v:220},
  {n:'夜魇王',c:0x8a1a1a,f:0xff5040,r:1.06,v:300}];
-const DEF={mspd:.5,cutSpd:9,g:12,magnet:1.5,zone:.35,unitLen:2.5,charges:4,recharge:7.5,cutCharge:0,padLife:4,growEvery:1.76,spawn:1.8,top:4,dmg:1,heal:1};
+const DEF={mspd:.5,cutSpd:9,g:12,magnet:1.5,zone:.35,unitLen:2.5,charges:4,recharge:7.5,cutCharge:0,padLife:4,growEvery:3.52,kzone:.5,pMax:100,pKnock:20,pDrain:14,pLock:3,spawn:1.8,top:4,dmg:1,heal:1};
 const DMG=[4,6,9,13,18,24,32,40],HEAL=[3,4,6,8,10,13,16,20];
-const SL=[['mspd','怪物速度',.2,1.5,.05],['cutSpd','斩击最低刀速',0,30,1],['g','重力',6,20,.5],['magnet','同级吸附',0,5,.1],['zone','防线区高度',.15,.5,.05],['growEvery','荆棘每段生长秒',.1,2,.02],['padLife','荆棘耐久',1,40,1],['spawn','出怪间隔',.6,3.5,.1],['dmg','落地伤害倍率',.25,3,.25],['heal','祝福回血倍率',.25,3,.25]];
+const SL=[['mspd','怪物速度',.2,1.5,.05],['cutSpd','斩击最低刀速',0,30,1],['g','重力',6,20,.5],['magnet','同级吸附',0,5,.1],['zone','防线区高度',.15,.5,.05],['growEvery','荆棘每段生长秒',.5,8,.04],['kzone','反弹区占城墙比例',.2,1,.05],['pKnock','每次反弹压力',0,50,1],['pLock','过压冷却秒',.5,8,.5],['padLife','荆棘耐久',1,40,1],['spawn','出怪间隔',.6,3.5,.1],['dmg','落地伤害倍率',.25,3,.25],['heal','祝福回血倍率',.25,3,.25]];
 const P={...DEF};
-const M0={layers:0,growSpd:1,killGrow:0,netCost:1,netLife:1,netCap:0,netFree:0,guard:0,netLen:1,bounce:1,regen:1,heal:1,combo:0,cutCharge:0,blade:0,seed:0,xpCut:1,top:0,grav:1,xp:1,twin:0,spawn:1,mergeHeal:0,dup:0,mergeNet:0,magnet:1,shock:0,pop:1,dmg:1,hpMax:0,revive:0,slow:0,splash:0,bigHeal:0,slowCut:0,aim:0,flow:0,rally:0,cutMul:1,capMul:1,steady:0,leech:0,cleave:0,bossDmg:0,behead:0,hpRegen:0,noBlue:0,meteor:0,cat:0,bird:0,frog:0,spider:0,squirrel:0,bee:0,firefly:0};
+const M0={layers:0,forks:0,pCap:1,pCost:1,pCool:1,growSpd:1,killGrow:0,netCost:1,netLife:1,netCap:0,netFree:0,guard:0,netLen:1,bounce:1,regen:1,heal:1,combo:0,cutCharge:0,blade:0,seed:0,xpCut:1,top:0,grav:1,xp:1,twin:0,spawn:1,mergeHeal:0,dup:0,mergeNet:0,magnet:1,shock:0,pop:1,dmg:1,hpMax:0,revive:0,slow:0,splash:0,bigHeal:0,slowCut:0,aim:0,flow:0,rally:0,cutMul:1,capMul:1,steady:0,leech:0,cleave:0,bossDmg:0,behead:0,hpRegen:0,noBlue:0,meteor:0,cat:0,bird:0,frog:0,spider:0,squirrel:0,bee:0,firefly:0};
 let M={...M0};
 // four blessing rings, each with its own job: 斩 attack (a little lifesteal), 棘 thorn control, 愈 defence & recovery, 魇 merging & tempo
 const CAT={斩:'#d8382c',棘:'#e08a2e',愈:'#8fb04a',魇:'#a483e0',切:'#9fc9c0',网:'#d0452c',抛:'#9a8cb8',合:'#e0a63a',生:'#8aa04a'};

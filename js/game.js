@@ -63,7 +63,7 @@ function clearAll(){
   fruits=[];halves=[];drops=[];pads=[];floats=[];trails=[];queue=[];stroke=null;pets=[];webs=[];nuts=[];
 }
 function start(){boss=null;
-  clearAll();M={...M0};lit=new Set();pts=0;meteorT=20;slowT=0;PN={};PL={};lvl=0;xp=0;xpT7=-1;pend=0;stage=0;hp=HPMAX;charge=0;time=0;spawnT=1.4;growT=[];growBank=0;hitStop=0;hurtT=0;endT=0;bestCombo=0;maxTier=0;peak=0;merges=0;cuts=0;hudKey='';
+  clearAll();M={...M0};lit=new Set();pts=0;meteorT=20;slowT=0;PN={};PL={};lvl=0;xp=0;xpT7=-1;pend=0;stage=0;hp=HPMAX;charge=0;time=0;spawnT=1.4;growT=[];growBank=0;kPress=0;kHot=false;kPressT=-9;hitStop=0;hurtT=0;endT=0;bestCombo=0;maxTier=0;peak=0;merges=0;cuts=0;hudKey='';
   ov=null;over=null;SND.level(0);state='play';   // no free companion or blessing at the start: both come only from reaching new stages
 }
 function endRun(win){if(state!=='play')return;state='won';endWin=win;endT=win?1.5:1.7;shakeT=.6;hitStop=0;if(!win)hurtT=1}
@@ -125,57 +125,71 @@ function slice(f,a,b,chain){const st=stroke||{combo:0};
   if(!chain&&M.cleave&&Math.random()<M.cleave){let o=null,od=2.2;for(const q of fruits){if(q.dead||q.held||q.boss||q.t>f.t)continue;const dd=Math.hypot(q.x-f.x,q.y-f.y);if(dd<od){od=dd;o=q}}
     if(o){float(o.x,o.y+o.r+.4,'溅血','#d8382c',18);slice(o,{x:f.x,y:f.y},{x:o.x,y:o.y},true)}}
 }
-const zoneTop=()=>-VH/2+VH*P.zone;
-// ---------- 荆魂 (thorn energy): every stroke cuts anywhere; inside the defence zone it also grows thorns, paid by length ----------
-const THORN_NAME='荆魂';
-function thornEnergy(){return{cur:charge,max:CAP(),name:THORN_NAME,low:charge<.05}}   // for the HUD: current / max in 格
-const thornCost=()=>Math.max(.25,M.netCost*(1-Math.min(.7,M.netFree)))/P.unitLen;  // energy per world unit of thorn
-const clampZ=w=>({x:Math.max(-vw/2,Math.min(vw/2,w.x)),y:Math.min(zoneTop(),w.y)});
-// ---------- thorn network: thorns are chains of segments; new thorns snap onto old ones, and each segment wears out on its own ----------
-const SEGLEN=.5,SNAP=.55;
-function resample(pts){const out=[pts[0]];let acc=0;for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i];let d=Math.hypot(b.x-a.x,b.y-a.y),t0=0;
-    while(acc+d*(1-t0)>=SEGLEN){const need=SEGLEN-acc,t=t0+need/d;out.push({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});t0=t;acc=0}acc+=d*(1-t0)}
-  const l=pts[pts.length-1],q=out[out.length-1];if(Math.hypot(l.x-q.x,l.y-q.y)>SEGLEN*.35)out.push(l);else out[out.length-1]=l;return out}
-function nearThorn(x,y,skip){let best=null;for(const p of pads){if(!p.dur||p===skip)continue;for(let i=1;i<p.pts.length;i++){const q=segDist(x,y,p.pts[i-1].x,p.pts[i-1].y,p.pts[i].x,p.pts[i].y);if(!best||q.d<best.d)best={d:q.d,x:q.cx,y:q.cy}}}return best}
-function mkThorn(pts,ends,segs){const L=Math.round(P.padLife*M.netLife);pads.push({pts,seg:segs||pts.slice(1).map(()=>L),max:L,ends:ends||['open','open'],dur:1,life:1,hit:new Map(),flash:0,fi:-1});const p=pads[pads.length-1],bi=p.seg.findIndex(v=>v<=0);if(bi>=0)p.brk=bi+1}
-function hitThorn(p,i,c){if(i<0)return;p.seg[i]-=c;p.flash=.12;p.fi=i;if(p.seg[i]<=0&&!p.brk)p.brk=i+1}
-function breakThorns(){for(let n=0;n<12;n++){const L=pads.filter(p=>p.brk&&p.life>0);if(!L.length)break;for(const p of L){const i=p.brk-1,a=p.pts[i],b=p.pts[i+1];
-    splat((a.x+b.x)/2,(a.y+b.y)/2,0,Math.atan2(b.y-a.y,b.x-a.x)+Math.PI/2);SND.lose(false);p.life=0;
-    if(i>=1)mkThorn(p.pts.slice(0,i+1),[p.ends[0],'cut'],p.seg.slice(0,i));
-    if(p.pts.length-i-1>=2)mkThorn(p.pts.slice(i+1),['cut',p.ends[1]],p.seg.slice(i+1))}}}
-// ---------- self-growing thorns (jinhao): the player only slashes; 荆魂 grows the thorn line by itself ----------
-// The line runs across the defence zone at thornY(x). Every growth tick, if there is enough 荆魂:
-//  1) fill a gap, nearest first to whatever monster is falling toward the line (vines extend from existing ends, so they stay joined);
-//  2) otherwise mend the most worn segment.
-// THORN_LAYERS rows across the defence zone (3 by default, more from blessings via M.layers); each row grows on its own clock.
-const thornLayers=()=>Math.min(5,1+(M.layers||0));   // base: one middle row; blessings add more
-const ROWK=[.5,0,1,.25,.75];   // fixed slots, so adding a row never moves the existing ones: middle first, then bottom, top, …
-const thornY=(x,L)=>{const lo=-VH/2+1.8,hi=zoneTop()-1.1;return lo+(hi-lo)*ROWK[L]+Math.sin(x*1.3+L*1.7)*.15};
-let growT=[];
-function thornCovered(x,w,L){const y=thornY(x,L);for(const p of pads){if(!p.dur||p.life<=0)continue;for(let i=1;i<p.pts.length;i++){if(p.seg[i-1]<=0)continue;const q=segDist(x,y,p.pts[i-1].x,p.pts[i-1].y,p.pts[i].x,p.pts[i].y);if(q.d<w*.3)return true}}return false}
-// thorns have three stats (jinhao): count = rows (thornLayers), quality = durability (P.padLife×M.netLife), speed = growEvery()
-const growEvery=()=>P.growEvery/Math.max(.2,M.growSpd||1);   // seconds per new segment, per row
-let growBank=0;
-function growNow(n){const k=thornLayers();for(let i=0;i<n;i++)growLayer(Math.floor(Math.random()*k))}
-function growThorns(dt){const n=thornLayers(),E=growEvery();for(let L=0;L<n;L++){if(growT[L]==null)growT[L]=E*L/n;growT[L]-=dt;if(growT[L]<=0){growT[L]+=E;growLayer(L)}}}
-function growLayer(Ly){
-  const n=Math.max(4,Math.round(vw/SEGLEN)),w=vw/n,gaps=[];for(let i=0;i<n;i++){const cx=-vw/2+w*(i+.5);if(!thornCovered(cx,w,Ly))gaps.push(i)}
-  if(gaps.length){
-    const threats=fruits.filter(f=>!f.dead&&!f.boss&&!f.held&&f.vy<0&&f.y<zoneTop()+4);   // grow toward the danger first
-    const score=i=>{const cx=-vw/2+w*(i+.5);let s=Math.abs(cx)*.05;for(const f of threats)s-=4/(1+Math.abs(f.x-cx)+Math.max(0,f.y-zoneTop())*.5);return s};
-    const i=gaps.sort((a,b)=>score(a)-score(b))[0],x0=-vw/2+w*i,x1=x0+w,a={x:x0,y:thornY(x0,Ly)},b={x:x1,y:thornY(x1,Ly)};
-    const L=Math.round(P.padLife*M.netLife);
-    for(const p of pads){if(!p.dur||p.life<=0)continue;const s0=p.pts[0],s1=p.pts[p.pts.length-1];
-      if(Math.hypot(s1.x-a.x,s1.y-a.y)<.05){p.pts.push(b);p.seg.push(L);p.ends[1]='open';grown(b);joinVines(p);return}
-      if(Math.hypot(s0.x-b.x,s0.y-b.y)<.05){p.pts.unshift(a);p.seg.unshift(L);p.ends[0]='open';grown(a);for(const o of pads)if(o!==p&&o.dur&&o.life>0){const e=o.pts[o.pts.length-1];if(Math.hypot(e.x-a.x,e.y-a.y)<.05){joinVines(o);break}}return}}
-    mkThorn([a,b]);grown(a);return}
-  // no gaps in this row: mend its most worn segment
-  let wp=null,wi=-1,wk=.75;for(const p of pads){if(!p.dur||p.life<=0)continue;p.seg.forEach((v,i)=>{const k=v/p.max,m=p.pts[i];if(v>0&&k<wk&&Math.abs(m.y-thornY(m.x,Ly))<.05){wk=k;wp=p;wi=i}})}
-  if(wp){wp.seg[wi]=Math.min(wp.max,wp.seg[wi]+wp.max*.5)}}
+const zoneTop=()=>-VH/2+VH*P.zone;                // visual: top of the painted wall; thorn plants grow below it
+const knockTop=()=>-VH/2+VH*P.zone*P.kzone;       // logic: below this line the blade knocks instead of cutting (half the wall, jinhao)
+function thornEnergy(){return{cur:0,max:1,name:'',low:false}}   // legacy HUD hook: there is no 荆魂 any more
+// ---------- knock pressure (jinhao): every knock-back fills the gauge; when full it overheats and the blade can't knock until it drains ----------
+let kPress=0,kHot=false,kPressT=-9;
+const pressMax=()=>P.pMax*(M.pCap||1);
+function pressInfo(){return{f:Math.max(0,Math.min(1,kPress/pressMax())),hot:kHot}}   // for the HUD gauge
+function addPress(){kPress+=P.pKnock*(M.pCost||1);kPressT=time;if(kPress>=pressMax()){kPress=pressMax();kHot=true;SND.lose&&SND.lose(false);float(0,knockTop()+1,'过压！','#c8302a',26)}}
+function pressStep(dt){const k=M.pCool||1;if(kHot){kPress-=pressMax()/P.pLock*k*dt;if(kPress<=0){kPress=0;kHot=false}}else if(time-kPressT>.5)kPress=Math.max(0,kPress-P.pDrain*k*dt)}
+// ---------- thorn plants (jinhao): thorns are 株 that grow up from roots at the bottom, twist and branch ----------
+// A plant is a tree of branches; each branch is a pad (a chain of segments, each with its own durability).
+// Every growing tip adds one segment per growEvery() seconds, all tips at the same pace, so a plant that has forked more grows faster in total.
+// A tip forks every 3–5 segments (up to tipCap() tips per plant); near the top of the wall it bends sideways into a canopy.
+// When a segment breaks, the part still joined to the root regrows from the break in a fresh direction;
+// the part cut off (and everything branching from it) stays as a wall but never grows or mends again.
+// Stats: count = plants (thornPlants, blessing M.layers), quality = durability (P.padLife×M.netLife), speed = growEvery() (M.growSpd), M.forks = more tips.
+const SEGLEN=.5;
+const thornPlants=()=>Math.min(5,1+(M.layers||0));   // base: one plant in the middle; blessings add more
+const PLANTK=[0,-.62,.62,-.31,.31];                   // fixed root slots: middle first, then left, right, …
+const plantX=i=>PLANTK[i]*vw/2;
+const thornLo=()=>-VH/2+1.2,thornHi=()=>zoneTop()-.5;
+const growEvery=()=>P.growEvery/Math.max(.2,M.growSpd||1);   // seconds per new segment, per growing tip
+const tipCap=()=>8+(M.forks||0);
+const segLife=()=>Math.max(1,Math.round(P.padLife*M.netLife));
+let growT=[],growBank=0;
+function mkBranch(plant,pts,par,pi,lean){const L=segLife(),p={pts,seg:pts.slice(1).map(()=>L),max:L,ends:[par?'fork':'root','open'],dur:1,life:1,hit:new Map(),flash:0,fi:-1,
+  plant,root:true,grow:true,par,pi,lean,h:Math.PI/2-lean,ph:Math.random()*6,n:0,fk:3+(Math.random()*3|0)};pads.push(p);return p}
+const tipsOf=i=>pads.filter(p=>p.plant===i&&p.root&&p.grow&&p.life>0);
+function crowded(b,p){for(const o of pads){if(!o.dur||o.life<=0||o.pts.length<2)continue;
+  for(let i=1;i<o.pts.length;i++){if(o===p&&i>=o.pts.length-2)continue;if(o===p.par&&p.n<3&&Math.abs(i-1-p.pi)<=2)continue;
+    if(segDist(b.x,b.y,o.pts[i-1].x,o.pts[i-1].y,o.pts[i].x,o.pts[i].y).d<.3)return true}}return false}
+function growTip(p){const a=p.pts[p.pts.length-1],hi=thornHi(),top=a.y>hi-1.1;
+  const tgt=top?(p.lean>=0?.1:Math.PI-.1):Math.PI/2-p.lean;   // up and a little outward; sideways once it reaches the top
+  p.h+=(tgt-p.h)*.3+(Math.random()-.5)*.5;
+  const an=p.h+Math.sin(p.n*1.3+p.ph)*.45;   // the twist
+  const b={x:a.x+Math.cos(an)*SEGLEN,y:Math.max(thornLo(),Math.min(hi,a.y+Math.sin(an)*SEGLEN))};
+  if(Math.abs(b.x)>vw/2-.25||p.pts.length>40||crowded(b,p)){p.grow=false;return false}
+  p.pts.push(b);p.seg.push(segLife());p.n++;grown(b);
+  if(--p.fk<=0){p.fk=3+(Math.random()*3|0);if(tipsOf(p.plant).length<tipCap())fork(p)}
+  return true}
+function fork(p){const s=Math.random()<.5?-1:1,a=p.pts[p.pts.length-1];
+  const cl=Math.max(-1.25,Math.min(1.25,p.lean+s*(.6+Math.random()*.35)));p.lean=Math.max(-1.25,Math.min(1.25,p.lean-s*.3));
+  mkBranch(p.plant,[{x:a.x,y:a.y}],p,p.pts.length-1,cl)}
+function mendPlant(i){let wp=null,wi=-1,wk=.75;for(const p of pads){if(p.plant!==i||!p.root||!p.dur||p.life<=0)continue;p.seg.forEach((v,j)=>{const k=v/p.max;if(v>0&&k<wk){wk=k;wp=p;wi=j}})}
+  if(wp)wp.seg[wi]=Math.min(wp.max,wp.seg[wi]+wp.max*.5)}
+function growPlant(i){let any=false;for(const p of tipsOf(i))if(growTip(p))any=true;if(!any)mendPlant(i)}   // nothing left to grow: mend instead
+function growNow(n){const k=thornPlants();for(let j=0;j<n;j++){const i=Math.random()*k|0,t=tipsOf(i);if(!(t.length&&growTip(t[Math.random()*t.length|0])))mendPlant(i)}}
+function growThorns(dt){const n=thornPlants(),E=growEvery();
+  for(let i=0;i<n;i++){if(!pads.some(p=>p.plant===i&&!p.par&&p.root&&p.life>0))mkBranch(i,[{x:plantX(i),y:thornLo()}],null,0,(Math.random()-.5)*.4);
+    if(growT[i]==null)growT[i]=E*.35*i;growT[i]-=dt;if(growT[i]<=0){growT[i]+=E;growPlant(i)}}}
 function grown(q){juice(0,q.x,q.y,2)}
-// when a vine's end reaches the start of another, they become one vine
-function joinVines(p){const e=p.pts[p.pts.length-1];for(const o of pads){if(o===p||!o.dur||o.life<=0)continue;const s=o.pts[0];
-  if(Math.hypot(s.x-e.x,s.y-e.y)<.05){p.pts.push(...o.pts.slice(1));p.seg.push(...o.seg);p.ends[1]=o.ends[1];p.max=Math.max(p.max,o.max);o.life=0;return}}}
+function hitThorn(p,i,c){if(i<0||!p.dur||i>=p.seg.length)return;p.seg[i]-=c;p.flash=.12;p.fi=i;if(p.seg[i]<=0&&!p.brk)p.brk=i+1}
+function smashThorns(x,y,R){for(const p of pads){if(!p.dur||p.life<=0)continue;for(let i=1;i<p.pts.length;i++){const a=p.pts[i-1],b=p.pts[i];if(Math.hypot((a.x+b.x)/2-x,(a.y+b.y)/2-y)<R)p.seg[i-1]=0}
+  const bi=p.seg.findIndex(v=>v<=0);if(bi>=0&&!p.brk)p.brk=bi+1}}   // the boss dive: a whole chunk goes at once
+function detach(p){p.root=false;p.grow=false;for(const c of pads)if(c.par===p)detach(c)}
+function snapAt(p,i){const a=p.pts[i],b=p.pts[i+1];p.brk=0;if(!b)return;
+  splat((a.x+b.x)/2,(a.y+b.y)/2,0,Math.atan2(b.y-a.y,b.x-a.x)+Math.PI/2);SND.lose(false);
+  const rp=p.pts.slice(i+1),rs=p.seg.slice(i+1),kids=pads.filter(c=>c.par===p&&c.pi>i);
+  p.pts=p.pts.slice(0,i+1);p.seg=p.seg.slice(0,i);
+  let q=null;if(rp.length>=2){q={pts:rp,seg:rs,max:p.max,ends:['cut',p.ends[1]==='open'?'tip':p.ends[1]],dur:1,life:1,hit:new Map(),flash:0,fi:-1,plant:p.plant,root:false,grow:false,par:null,pi:0,lean:p.lean,h:p.h,ph:p.ph,n:0,fk:9};pads.push(q)}
+  for(const c of kids){c.par=q;c.pi-=i+1;detach(c)}
+  if(p.root){p.grow=true;p.ends[1]='open';p.n=0;p.fk=2+(Math.random()*3|0);p.h=Math.PI/2-p.lean+(Math.random()-.5)*1.4}   // still on the root: regrow from the break, any direction
+  else{p.ends[1]='cut';if(p.pts.length<2)p.life=0}
+  for(const o of[p,q])if(o&&o.life>0){const bi=o.seg.findIndex(v=>v<=0);if(bi>=0)o.brk=bi+1}}
+function breakThorns(){for(let n=0;n<40;n++){const L=pads.filter(p=>p.brk&&p.life>0);if(!L.length)break;for(const p of L)snapAt(p,p.brk-1)}}
 
 function beginStroke(p){p.t=performance.now();
   const w=toW(p.x,p.y);
@@ -185,15 +199,16 @@ function moveStroke(p){if(!stroke||state!=='play')return;p.t=performance.now();s
   const wp=toW(p.x,p.y),wprev=stroke.wl;stroke.wl=wp;
   const dtS=Math.max(.004,(p.t-(stroke.lt||p.t-16))/1000),sp=Math.hypot(wp.x-wprev.x,wp.y-wprev.y)/dtS;stroke.lt=p.t;
   stroke.v=stroke.v==null?sp:stroke.v*.5+sp*.5;
-  const inZ=wp.y<=zoneTop();if(inZ)p.zone=1;
-  if(stroke.v>=P.cutSpd){p.fast=1;stroke.lf=p.t;if(inZ)checkKnock(wprev,wp);else checkCut(wprev,wp)}   // inside the wall zone the blade knocks monsters back up instead of cuttingelse if(p.t-(stroke.lf||0)>120)stroke.combo=0;
+  const inZ=wp.y<=knockTop();if(inZ)p.zone=kHot?2:1;   // below the knock line the blade knocks monsters back up instead of cutting (2 = overheated: does nothing)
+  if(stroke.v>=P.cutSpd){p.fast=1;stroke.lf=p.t;if(inZ)checkKnock(wprev,wp);else checkCut(wprev,wp)}
+  else if(p.t-(stroke.lf||0)>120)stroke.combo=0;
 }
 // wall-zone blade (jinhao): same as a thorn bounce — no damage, the monster is flung back up along the swing
-function checkKnock(a,b){const dx=b.x-a.x,dy=b.y-a.y,l=Math.hypot(dx,dy)||1;
+function checkKnock(a,b){if(kHot)return;const dx=b.x-a.x,dy=b.y-a.y,l=Math.hypot(dx,dy)||1;
   for(const f of fruits){if(f.dead||f.held||segDist(f.x,f.y,a.x,a.y,b.x,b.y).d>=f.r+.14+M.blade)continue;
-    if(f.boss){bossHit(f,a,b);continue}   // the dazed boss lies on the line: the blade still hurts it there
+    if(f.boss){if(f.ph==='dive')bossKnock(f);else bossHit(f,a,b);continue}   // a diving boss is flung back (no daze); a dazed one still takes the cut
     if(time-(f.kbT||-9)<.25)continue;f.kbT=time;
-    f.vy=Math.max(Math.abs(f.vy),9+Math.random()*2)*M.bounce;f.vx=f.vx*.3+dx/l*3.5;f.slow=0;knock(f);juice(f.t,f.x,f.y-f.r*.5,4);SND.bounce();stopFor(.02)}}
+    f.vy=Math.max(Math.abs(f.vy),9+Math.random()*2)*M.bounce;f.vx=f.vx*.3+dx/l*3.5;f.slow=0;knock(f);juice(f.t,f.x,f.y-f.r*.5,4);SND.bounce();stopFor(.02);addPress();if(kHot)return}}
 function checkCut(a,b){for(const f of fruits)if(!f.dead&&segDist(f.x,f.y,a.x,a.y,b.x,b.y).d<f.r+.14+M.blade){if(f.boss)bossHit(f,a,b);else slice(f,a,b)}}
 function endStroke(){if(stroke)stroke.end=performance.now();stroke=null}
 
@@ -201,7 +216,7 @@ function endStroke(){if(stroke)stroke.end=performance.now();stroke=null}
 
 // ---------- boss: the strongest monster, grown by the player, now has to be beaten ----------
 let boss=null;
-function startBoss(f){boss=f;f.r=TIERS[f.t].r;f.boss=1;f.bmax=f.bhp=24;f.ph='rise';f.cd=1.2;f.flash=0;f.ri=-1;f.tr=2;f.pt=[];f.vx=0;f.vy=6;shakeT=.6;SND.boss();stopFor(.12);
+function startBoss(f){boss=f;f.r=TIERS[f.t].r;f.boss=1;f.bmax=f.bhp=48;f.ph='rise';f.cd=1.2;f.flash=0;f.ri=-1;f.tr=2;f.pt=[];f.vx=0;f.vy=6;shakeT=.6;SND.boss();stopFor(.12);
   queue=[];for(const o of fruits)if(o!==f&&!o.dead){splat(o.x,o.y,o.t,Math.random()*6);juice(o.t,o.x,o.y,6);killFruit(o)}   // the king swallows the small fry: a clean arena
   float(0,2,'夜魇王苏醒了！','#c8302a',34)}
 // The fight is a fixed rotation, so it can be learned:
@@ -236,6 +251,8 @@ function bossCast(f){const k=f.skill,low=f.bhp<=f.bmax/2;f.cd=low?.9:1.6;
     if(k==='rend'){for(const g of f.tg)if(pads.includes(g.p)&&g.p.seg[g.i]>0)hitThorn(g.p,g.i,999);shakeT=.25}
     if(k==='summon')for(const g of f.tg)bossMinion(f,g.side,g.y,g.t)}
   f.tg=null}
+// knocked back by the player's blade mid-dive: no daze, it just flies up and goes on with its rotation (jinhao)
+function bossKnock(f){f.ph='rise';f.vy=13;f.vx=0;f.cd=f.bhp<=f.bmax/2?.9:1.6;knock(f);shakeT=.25;stopFor(.06);SND.bounce();addPress();float(f.x,f.y-f.r-.3,'弹回','#7fd0e8',22)}
 function bossDaze(f,sec){f.ph='weak';f.wt=f.w0=sec;f.wx=f.x;f.wy=Math.max(f.y,-VH/2+f.r+.9);f.vx=f.vy=0;f.tr=Math.max(f.tr||0,1);SND.bounce&&SND.bounce()}
 function drawBossFx(now){const f=boss;if(!f||f.dead)return;const u=ch/VH,bl=.55+.45*Math.sin(now/70),q=toS(f.x,f.y),R=f.r*u;
   for(const g of f.pt||[]){const e=(time-g.t)/.6,p=toS(g.side*(vw/2-.2),g.y),r=(14+10*g.k)*Math.sin(Math.min(1,e)*Math.PI);ctx.save();ctx.translate(p.x,p.y);ctx.rotate(now/160*g.side);   // small portal for each trickling monster
@@ -292,7 +309,7 @@ function step(dt){
   spawnT-=dt;if(spawnT<=0){const crowd=fruits.filter(f=>!f.dead&&!f.boss).length;   // hold back while the screen is crowded or the boss is up
     if(boss||crowd>=11+stage)spawnT=.8;else{spawnWave();spawnT=P.spawn*M.spawn*(.75+Math.random()*.5)*Math.max(.675,1-.05*stage)*(stage<1&&time<16?1.9:stage<2&&time<40?1.35:1)}}   // higher stage: faster waves (growth halved, jinhao)
   for(const q of queue){q.d-=dt;if(q.d<=0){launch(q.t,q.side);q.done=1}}queue=queue.filter(q=>!q.done);
-  updatePets(dt);growThorns(dt);
+  updatePets(dt);growThorns(dt);pressStep(dt);
   if(boss)bossStep(dt);
   swallowStep();
   const live=fruits.filter(f=>!f.dead&&!f.held&&!f.boss);
@@ -319,7 +336,7 @@ function step(dt){
       if(Math.abs(ny)<.2){if((f.x-s.cx)*nx<0){nx=-nx;ny=-ny}}else if(ny<0){nx=-nx;ny=-ny}
       const side=(f.x-s.cx)*nx+(f.y-s.cy)*ny,vn=f.vx*nx+f.vy*ny;
       if(side<0||vn>=0)continue;
-      if(f.boss&&f.ph==='dive'){if(p.dur)hitThorn(p,si,16);p.hit.set(f.id,time);f.y=s.cy+ny*(f.r+.12);bossDaze(f,3.4);shakeT=.4;stopFor(.1);juice(f.t,s.cx,s.cy,10);float(f.x,f.y+f.r+.4,'挡住了！','#efe3c4',24);break}   // thorns stop the dive: a long daze
+      if(f.boss&&f.ph==='dive'){smashThorns(s.cx,s.cy,f.r+1.6);p.hit.set(f.id,time);f.y=s.cy+ny*(f.r+.12);bossDaze(f,3.4);shakeT=.4;stopFor(.1);juice(f.t,s.cx,s.cy,10);float(f.x,f.y+f.r+.4,'挡住了！','#efe3c4',24);break}   // thorns stop the dive: a long daze
       f.vx-=2*vn*nx;f.vy-=2*vn*ny;
       const out=f.vx*nx+f.vy*ny,minOut=(9+Math.random()*2)*M.bounce;if(out<minOut){f.vx+=(minOut-out)*nx;f.vy+=(minOut-out)*ny}
       let aimed=0;if(M.aim){let g=null,gd=7;for(const o of fruits)if(o!==f&&!o.dead&&!o.held&&o.t===f.t){const d=Math.hypot(o.x-f.x,o.y-f.y);if(d<gd){gd=d;g=o}}if(g){f.vx=Math.max(-5,Math.min(5,(g.x-f.x)*1.1));aimed=1}}
@@ -409,27 +426,27 @@ function draw2d(){
   ctx.fillStyle='#000';for(let i=0;i<3;i++){const sp=18+i*7,T=(now/1000/sp+i*.37)%1,x=-40+T*(cw+80),y=ch*(.08+.07*i)+Math.sin(now/700+i*2)*14,s=7+i*2,fl=Math.sin(now/90+i*3);
     ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x-s,y-s*fl,x-s*2.1,y-s*.4*fl);ctx.quadraticCurveTo(x-s*1.1,y+s*.1,x,y+s*.45);ctx.quadraticCurveTo(x+s*1.1,y+s*.1,x+s*2.1,y-s*.4*fl);ctx.quadraticCurveTo(x+s,y-s*fl,x,y);ctx.fill()}
   
-  // the zone edge is the painted wall now; a faint ember glow along its top while there is 荆魂 to grow thorns
-  {ctx.globalAlpha=.35+.15*Math.sin(now/400);ctx.fillStyle='#c8452a';ctx.fillRect(0,zy+ch/VH*.1,cw,2);ctx.globalAlpha=1}
+  // the knock line (logic, half the wall): below it the blade knocks instead of cutting; faint blue, red while the pressure gauge is overheated
+  {const ky=toS(0,knockTop()).y;ctx.globalAlpha=.3+.12*Math.sin(now/400);ctx.fillStyle=kHot?'#c8302a':'#7fd0e8';for(let x=0;x<cw;x+=18)ctx.fillRect(x,ky,10,2);ctx.globalAlpha=1}
   ctx.font='13px Nunito,sans-serif';ctx.textAlign='right';ctx.fillStyle='rgba(239,227,196,.6)';
   
-  for(const p of pads){if(p.cat)continue;const sp=p.pts.map(q=>toS(q.x,q.y)),kk=i=>p.dur?Math.max(0,p.seg[Math.min(i,p.seg.length-1)]/p.max):1,
-      al=p.dur?1:Math.min(1,p.life/p.max*3)*(p.life<.6&&Math.floor(p.life*10)%2?.4:1);
+  for(const p of pads){if(p.cat||p.pts.length<2)continue;const sp=p.pts.map(q=>toS(q.x,q.y)),kk=i=>p.dur?Math.max(0,p.seg[Math.min(i,p.seg.length-1)]/p.max):1,
+      al=p.dur?(p.root===false?.72:1):Math.min(1,p.life/p.max*3)*(p.life<.6&&Math.floor(p.life*10)%2?.4:1);   // a branch cut off from its root is dead wood: dimmer
     ctx.globalAlpha=al;const path=()=>{ctx.beginPath();sp.forEach((q,i)=>i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y))};
     ctx.lineCap='round';
     for(let i=1;i<sp.length;i++){const k=kk(i-1),hot=p.flash>0&&p.fi===i-1,bl=k<.25&&Math.floor(now/120)%2;
-      ctx.strokeStyle=hot?'#ffffff':k>.5?'#efe3c4':k>.25?'#d9a42b':bl?'#5e1a10':'#c8302a';ctx.lineWidth=15;ctx.beginPath();ctx.moveTo(sp[i-1].x,sp[i-1].y);ctx.lineTo(sp[i].x,sp[i].y);ctx.stroke()}
+      ctx.strokeStyle=hot?'#ffffff':p.root===false?'#6b5f4a':k>.5?'#efe3c4':k>.25?'#d9a42b':bl?'#5e1a10':'#c8302a';ctx.lineWidth=15;ctx.beginPath();ctx.moveTo(sp[i-1].x,sp[i-1].y);ctx.lineTo(sp[i].x,sp[i].y);ctx.stroke()}
     path();ctx.strokeStyle='#000';ctx.lineWidth=10;ctx.stroke();path();ctx.strokeStyle='#5e1a10';ctx.lineWidth=3;ctx.stroke();
     let acc=0,flip=1;ctx.fillStyle='#000';
     for(let i=1;i<sp.length;i++){const a=sp[i-1],b=sp[i],sl=Math.hypot(b.x-a.x,b.y-a.y);acc+=sl;if(acc<16)continue;acc=0;flip=-flip;
       const tx=(b.x-a.x)/(sl||1),ty=(b.y-a.y)/(sl||1),nx=-ty*flip,ny=tx*flip,cx=(a.x+b.x)/2,cy=(a.y+b.y)/2;
       if((i*37%100)/100>kk(i-1)+.2)continue;ctx.beginPath();ctx.moveTo(cx-tx*5+nx*4,cy-ty*5+ny*4);ctx.lineTo(cx+nx*13+tx*3,cy+ny*13+ty*3);ctx.lineTo(cx+tx*5+nx*4,cy+ty*5+ny*4);ctx.fill();
       if(i%3===0){ctx.fillStyle='#b3261e';ctx.beginPath();ctx.arc(cx-nx*8,cy-ny*8,3.2,0,7);ctx.fill();ctx.fillStyle='#000'}}
-    if(p.dur)for(const e of[0,1]){const q=sp[e?sp.length-1:0],o=sp[e?sp.length-2:1],w=p.pts[e?p.pts.length-1:0];
+    if(p.dur)for(const e of[0,1]){const q=sp[e?sp.length-1:0],o=sp[e?sp.length-2:1];
       if(p.ends[e]==='cut'){const dx=q.x-o.x,dy=q.y-o.y,l=Math.hypot(dx,dy)||1,ux=dx/l,uy=dy/l;   // splintered stub
         for(const[sx,len]of[[-4,13],[1,8],[5,11]]){ctx.beginPath();ctx.moveTo(q.x-uy*(sx-3),q.y+ux*(sx-3));ctx.lineTo(q.x+ux*len-uy*sx,q.y+uy*len+ux*sx);ctx.lineTo(q.x-uy*(sx+3),q.y+ux*(sx+3));ctx.closePath();ctx.fillStyle='#efe3c4';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#000';ctx.stroke()}}
-      else{const n=nearThorn(w.x,w.y,p);if(n&&n.d<.15){ctx.beginPath();ctx.arc(q.x,q.y,9,0,7);ctx.fillStyle='#000';ctx.fill();ctx.beginPath();ctx.arc(q.x,q.y,9,0,7);ctx.lineWidth=2;ctx.strokeStyle='#efe3c4';ctx.stroke();
-        ctx.beginPath();ctx.arc(q.x+2,q.y-2,3,0,7);ctx.fillStyle='#b3261e';ctx.fill()}}}}
+      else if(p.ends[e]==='root'){ctx.fillStyle='#000';ctx.beginPath();ctx.ellipse(q.x,q.y+4,16,7,0,0,7);ctx.fill();ctx.strokeStyle='#5e1a10';ctx.lineWidth=3;for(const s of[-1,1]){ctx.beginPath();ctx.moveTo(q.x,q.y);ctx.quadraticCurveTo(q.x+s*10,q.y+2,q.x+s*18,q.y+9);ctx.stroke()}}   // root knot
+      else if(e&&p.ends[1]==='open'&&p.grow){const pu=1+.15*Math.sin(now/200+p.ph*3);ctx.beginPath();ctx.arc(q.x,q.y,6*pu,0,7);ctx.fillStyle='#000';ctx.fill();ctx.beginPath();ctx.arc(q.x,q.y,3.4*pu,0,7);ctx.fillStyle='#b3261e';ctx.fill()}}}   // growing bud
   ctx.globalAlpha=1;drawBossFx(now);drawFaces(now);drawDanger(now);drawHints(now);
   const u=ch/VH;splats=splats.filter(p=>now-p.t<1400);for(const p of splats){const q=toS(p.x,p.y),a=1-(now-p.t)/1400,r=p.r*u*(1+Math.min(1,(now-p.t)/120)*.4);ctx.globalAlpha=a;ctx.fillStyle=p.c;ctx.beginPath();
     for(let i=0;i<9;i++){const an=i/9*Math.PI*2,rr2=r*(.7+.3*Math.sin(p.k+i*2.3));i?ctx.lineTo(q.x+Math.cos(an)*rr2,q.y+Math.sin(an)*rr2):ctx.moveTo(q.x+Math.cos(an)*rr2,q.y+Math.sin(an)*rr2)}ctx.fill()}ctx.globalAlpha=1;
@@ -441,10 +458,10 @@ function draw2d(){
       const pts=s.pts.filter(p=>now-p.t<140);if(pts.length<2)continue;
       ctx.strokeStyle='rgba(239,227,196,.25)';ctx.lineWidth=3;ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.stroke();
       for(const pass of[0,1])for(let i=1;i<pts.length;i++){if(!pts[i].fast)continue;const k=i/pts.length;
-        ctx.strokeStyle=pass?(pts[i].zone?'#7fd0e8':'#efe3c4'):'#000';ctx.lineWidth=pass?1+k*7:4+k*12;
+        ctx.strokeStyle=pass?(pts[i].zone===2?'#6b2a22':pts[i].zone?'#7fd0e8':'#efe3c4'):'#000';ctx.lineWidth=pass?1+k*7:4+k*12;
         ctx.beginPath();ctx.moveTo(pts[i-1].x,pts[i-1].y);ctx.lineTo(pts[i].x,pts[i].y);ctx.stroke()}
       if(!s.end){const q=pts[pts.length-1],o=pts[Math.max(0,pts.length-4)],an=Math.atan2(q.y-o.y,q.x-o.x);ctx.save();ctx.translate(q.x,q.y);ctx.rotate(an);
-        ctx.beginPath();ctx.moveTo(-6,0);ctx.quadraticCurveTo(10,-26,34,-14);ctx.quadraticCurveTo(14,-14,4,8);ctx.closePath();ctx.fillStyle=q.zone?'#7fd0e8':'#efe3c4';ctx.fill();ctx.lineWidth=3;ctx.strokeStyle='#000';ctx.stroke();
+        ctx.beginPath();ctx.moveTo(-6,0);ctx.quadraticCurveTo(10,-26,34,-14);ctx.quadraticCurveTo(14,-14,4,8);ctx.closePath();ctx.fillStyle=q.zone===2?'#6b2a22':q.zone?'#7fd0e8':'#efe3c4';ctx.fill();ctx.lineWidth=3;ctx.strokeStyle='#000';ctx.stroke();
         ctx.fillStyle='#000';ctx.fillRect(-16,-3,16,6);ctx.restore()}
     }else if(s.kind==='pad'&&!s.end){
       const sp=s.wpts.map(q=>toS(q.x,q.y));if(sp.length<2)continue;

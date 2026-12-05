@@ -96,7 +96,6 @@ function drawHUD(now){
     ctx.fillStyle='#000';ctx.fillRect(x0-3,by-3,tw+6,14);ctx.fillStyle='#3a0c0a';ctx.fillRect(x0,by,tw,8);ctx.fillStyle='#c8302a';ctx.fillRect(x0,by,tw*f,8);ctx.fillStyle='#e8745a';ctx.fillRect(x0,by,tw*f,2);
     for(let i=1;i<6;i++){ctx.fillStyle='#000';ctx.fillRect(x0+tw*i/6-1,by,2,8)}
     const cx=x0-12,cy=by+4;ctx.beginPath();ctx.moveTo(cx-7,cy+5);ctx.lineTo(cx-7,cy-4);ctx.lineTo(cx-3,cy);ctx.lineTo(cx,cy-7);ctx.lineTo(cx+3,cy);ctx.lineTo(cx+7,cy-4);ctx.lineTo(cx+7,cy+5);ctx.closePath();ctx.fillStyle='#e0a63a';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#000';ctx.stroke()}
-  // (no 荆魂 bar: thorns grow by themselves — jinhao 2026-12-05)
   // castle HP (bottom): heart + square bar; cracks and flicker when low
   {const bw=Math.min(cw-90,330),bx=(cw-bw)/2+10,by=ch-52-PF.safeBottom(),f=Math.max(0,hp/HPM()),low=hp<30;
    ctx.fillStyle='#000';ctx.fillRect(bx-3,by-3,bw+6,26);ctx.fillStyle='#2a0c0a';ctx.fillRect(bx,by,bw,20);
@@ -110,7 +109,12 @@ function drawHUD(now){
    // experience: a thin yellow bar under the HP bar, level number at its left
    const X=xpInfo(),yy=by+27;ctx.fillStyle='#000';ctx.fillRect(bx-3,yy-2,bw+6,10);ctx.fillStyle='#2b2410';ctx.fillRect(bx,yy,bw,6);
    ctx.fillStyle='#e8c547';ctx.fillRect(bx,yy,bw*X.f,6);ctx.fillStyle='#fff1a8';ctx.fillRect(bx,yy,bw*X.f,2);
-   txt('Lv'+X.lv,bx-8,yy+3,11,'#e8c547','right',3,'B')}
+   txt('Lv'+X.lv,bx-8,yy+3,11,'#e8c547','right',3,'B');
+   // knock pressure gauge (jinhao): an empty slot right of the HP bar that fills with every knock-back; overheated = swollen pulsing red
+   const K=pressInfo(),gx=bx+bw+12,gw=12,gh=yy+6-(by-1),hs=K.hot?1+.12*Math.sin(now/70):1,cx=gx+gw/2,cy=by-1+gh/2,w2=gw*hs,h2=gh*(K.hot?1+.06*Math.sin(now/70):1);
+   ctx.fillStyle='#000';ctx.fillRect(cx-w2/2-3,cy-h2/2-3,w2+6,h2+6);ctx.fillStyle=K.hot?'#3a0c0a':'#1c1a17';ctx.fillRect(cx-w2/2,cy-h2/2,w2,h2);
+   if(K.f>0){const fh=h2*K.f;ctx.fillStyle=K.hot?'#e0402e':K.f>.7?'#d9a42b':'#7fd0e8';ctx.fillRect(cx-w2/2,cy+h2/2-fh,w2,fh)}
+   ctx.fillStyle='#000';for(let i=1;i<5;i++)ctx.fillRect(cx-w2/2,cy-h2/2+h2*i/5-1,w2,2)}
 }
 function drawToast(now){const a=now-toastAt;if(a>1600)return;const al=Math.min(1,a/120,(1600-a)/300);ctx.save();ctx.globalAlpha=al;
   ctx.font=F(18);const w=ctx.measureText(toastMsg).width+36,h=42,y=PF.safeTop()+96;ctx.translate(cw/2,y);ctx.rotate(-.03);
