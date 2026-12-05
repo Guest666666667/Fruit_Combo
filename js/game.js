@@ -71,7 +71,7 @@ function gameOver(win){SND.over(win);
 }
 // which tier a new monster is: the player's level sets the top tier (Lv6 → tiers 1–5), and the odds fall off as a power law,
 // weight(t) ∝ (t+1)^-SPAWN_POW, so the smallest monsters always make up the bulk.
-const SPAWN_POW=1.5;
+const SPAWN_POW=1.1;
 function spawnTop(){return Math.min(TIERS.length-2,Math.max(0,lvl-2)+M.top)}   // Lv6 → tiers 1–5
 function pickTier(){const t0=Math.min(M.noBlue?1:0,spawnTop()),top=Math.max(t0,spawnTop());let sum=0;const w=[];
   for(let t=t0;t<=top;t++){w.push(Math.pow(t-t0+1,-SPAWN_POW));sum+=w[w.length-1]}let r=Math.random()*sum;for(let k=0;k<w.length;k++){r-=w[k];if(r<=0)return t0+k}return top}
