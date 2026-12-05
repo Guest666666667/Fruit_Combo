@@ -132,21 +132,46 @@ function finishPiece(){const pc=stroke&&stroke.piece;if(!pc)return;stroke.piece=
   mkThorn(resample(pts));SND.net();if(!(tut&2)){tut|=2;PF.set('fc-tut',tut)}}
 // Chaikin smoothing (2 passes, ends kept) turns a shaky finger line into a clean vine
 function smoothLine(p){for(let k=0;k<2&&p.length>2;k++){const o=[p[0]];for(let i=0;i<p.length-1;i++){const a=p[i],b=p[i+1];o.push({x:a.x*.75+b.x*.25,y:a.y*.75+b.y*.25},{x:a.x*.25+b.x*.75,y:a.y*.25+b.y*.75})}o.push(p[p.length-1]);p=o}return p}   // thorns stay until their segments are worn through
+// ---------- self-growing thorns (jinhao): the player only slashes; 荆魂 grows the thorn line by itself ----------
+// The line runs across the defence zone at thornY(x). Every growth tick, if there is enough 荆魂:
+//  1) fill a gap, nearest first to whatever monster is falling toward the line (vines extend from existing ends, so they stay joined);
+//  2) otherwise mend the most worn segment.
+const thornY=x=>-VH/2+VH*P.zone*.42+Math.sin(x*1.3)*.18;
+let growT=0;
+function thornCovered(x,w){const y=thornY(x);for(const p of pads){if(!p.dur||p.life<=0)continue;for(let i=1;i<p.pts.length;i++){if(p.seg[i-1]<=0)continue;const q=segDist(x,y,p.pts[i-1].x,p.pts[i-1].y,p.pts[i].x,p.pts[i].y);if(q.d<w*.3)return true}}return false}
+function growThorns(dt){growT-=dt;if(growT>0)return;growT=.22;
+  const segCost=SEGLEN*thornCost();
+  const n=Math.max(4,Math.round(vw/SEGLEN)),w=vw/n,gaps=[];for(let i=0;i<n;i++){const cx=-vw/2+w*(i+.5);if(!thornCovered(cx,w))gaps.push(i)}
+  if(gaps.length){if(charge<segCost)return;
+    const threats=fruits.filter(f=>!f.dead&&!f.boss&&!f.held&&f.vy<0&&f.y<zoneTop()+4);   // grow toward the danger first
+    const score=i=>{const cx=-vw/2+w*(i+.5);let s=Math.abs(cx)*.05;for(const f of threats)s-=4/(1+Math.abs(f.x-cx)+Math.max(0,f.y-zoneTop())*.5);return s};
+    const i=gaps.sort((a,b)=>score(a)-score(b))[0],x0=-vw/2+w*i,x1=x0+w,a={x:x0,y:thornY(x0)},b={x:x1,y:thornY(x1)};
+    charge-=segCost;const L=Math.round(P.padLife*M.netLife);
+    // extend a neighbouring vine if one ends here, so the line grows as one piece
+    for(const p of pads){if(!p.dur||p.life<=0)continue;const s0=p.pts[0],s1=p.pts[p.pts.length-1];
+      if(Math.hypot(s1.x-a.x,s1.y-a.y)<.2){p.pts.push(b);p.seg.push(L);p.ends[1]='open';grown(b);joinVines(p);return}
+      if(Math.hypot(s0.x-b.x,s0.y-b.y)<.2){p.pts.unshift(a);p.seg.unshift(L);p.ends[0]='open';grown(a);for(const o of pads)if(o!==p&&o.dur&&o.life>0){const e=o.pts[o.pts.length-1];if(Math.hypot(e.x-a.x,e.y-a.y)<.2){joinVines(o);break}}return}}
+    mkThorn([a,b]);grown(a);return}
+  // no gaps: mend the most worn segment
+  let wp=null,wi=-1,wk=.75;for(const p of pads){if(!p.dur||p.life<=0)continue;p.seg.forEach((v,i)=>{const k=v/p.max;if(v>0&&k<wk){wk=k;wp=p;wi=i}})}
+  if(wp&&charge>=segCost*.5){charge-=segCost*.5;wp.seg[wi]=Math.min(wp.max,wp.seg[wi]+wp.max*.5)}}
+function grown(q){juice(0,q.x,q.y,2)}
+// when a vine's end reaches the start of another, they become one vine
+function joinVines(p){const e=p.pts[p.pts.length-1];for(const o of pads){if(o===p||!o.dur||o.life<=0)continue;const s=o.pts[0];
+  if(Math.hypot(s.x-e.x,s.y-e.y)<.2){p.pts.push(...o.pts.slice(1));p.seg.push(...o.seg);p.ends[1]=o.ends[1];p.max=Math.max(p.max,o.max);o.life=0;return}}}
+
 function beginStroke(p){p.t=performance.now();
   const w=toW(p.x,p.y);
   stroke={pts:[p],w0:w,wl:w,kind:'blade',combo:0,piece:null,lt:p.t};trails.push(stroke);
-  if(w.y<=zoneTop())startPiece(w);
 }
 function moveStroke(p){if(!stroke||state!=='play')return;p.t=performance.now();stroke.pts.push(p);
   const wp=toW(p.x,p.y),wprev=stroke.wl;stroke.wl=wp;
   const dtS=Math.max(.004,(p.t-(stroke.lt||p.t-16))/1000),sp=Math.hypot(wp.x-wprev.x,wp.y-wprev.y)/dtS;stroke.lt=p.t;
   stroke.v=stroke.v==null?sp:stroke.v*.5+sp*.5;
   if(stroke.v>=P.cutSpd){p.fast=1;stroke.lf=p.t;checkCut(wprev,wp)}else if(p.t-(stroke.lf||0)>120)stroke.combo=0;
-  const inZ=wp.y<=zoneTop();
-  if(stroke.piece){if(inZ)addPiecePt(wp);else{addPiecePt(wp);finishPiece()}}else if(inZ)startPiece(wp);
 }
 function checkCut(a,b){for(const f of fruits)if(!f.dead&&segDist(f.x,f.y,a.x,a.y,b.x,b.y).d<f.r+.14+M.blade){if(f.boss)bossHit(f,a,b);else slice(f,a,b)}}
-function endStroke(){if(stroke){finishPiece();stroke.end=performance.now()}stroke=null}
+function endStroke(){if(stroke)stroke.end=performance.now();stroke=null}
 
 
 
@@ -235,7 +260,7 @@ function drawHints(now){if(state!=='play'||ov||boss)return;
     ctx.save();ctx.translate(q.x,q.y);ctx.rotate(-.5);ctx.globalAlpha=Math.sin(e*Math.PI)*.9;
     ctx.strokeStyle='#000';ctx.lineWidth=12;ctx.beginPath();ctx.moveTo(-R*2.2,0);ctx.lineTo(-R*2.2+R*4.4*e,0);ctx.stroke();ctx.strokeStyle='#efe3c4';ctx.lineWidth=5;ctx.stroke();
     ctx.beginPath();ctx.arc(-R*2.2+R*4.4*e,0,10,0,7);ctx.fillStyle='#efe3c4';ctx.fill();ctx.lineWidth=3;ctx.strokeStyle='#000';ctx.stroke();ctx.restore();ctx.globalAlpha=1;return}
-  if(!(tut&2)&&charge>=.5){const zy=zoneTop(),y=toS(0,(zy-VH/2)/2+.6).y,x0=cw*.2,x1=cw*.8,k=(now%1800)/1800;if(k>.8)return;const e=Math.min(1,k/.6),xe=x0+(x1-x0)*e;
+  if(false){const zy=zoneTop(),y=toS(0,(zy-VH/2)/2+.6).y,x0=cw*.2,x1=cw*.8,k=(now%1800)/1800;if(k>.8)return;const e=Math.min(1,k/.6),xe=x0+(x1-x0)*e;
     ctx.globalAlpha=k>.6?1-(k-.6)/.2:.9;ctx.setLineDash([12,9]);ctx.strokeStyle='#efe3c4';ctx.lineWidth=6;ctx.beginPath();for(let x=x0;x<=xe;x+=6){const yy=y+Math.sin((x-x0)/40)*6;x===x0?ctx.moveTo(x,yy):ctx.lineTo(x,yy)}ctx.stroke();ctx.setLineDash([]);
     ctx.beginPath();ctx.arc(xe,y+Math.sin((xe-x0)/40)*6,10,0,7);ctx.fillStyle='#efe3c4';ctx.fill();ctx.lineWidth=3;ctx.strokeStyle='#000';ctx.stroke();ctx.globalAlpha=1}}
 // physics
@@ -245,7 +270,7 @@ function step(dt){
   spawnT-=dt;if(spawnT<=0){const crowd=fruits.filter(f=>!f.dead&&!f.boss).length;   // hold back while the screen is crowded or the boss is up
     if(boss||crowd>=11)spawnT=.8;else{spawnWave();spawnT=P.spawn*M.spawn*(.75+Math.random()*.5)*Math.max(.55,1-time/240)*(time<16?1.9:time<40?1.35:1)}}
   for(const q of queue){q.d-=dt;if(q.d<=0){launch(q.t,q.side);q.done=1}}queue=queue.filter(q=>!q.done);
-  updatePets(dt);
+  updatePets(dt);growThorns(dt);
   if(boss)bossStep(dt);
   swallowStep();
   const live=fruits.filter(f=>!f.dead&&!f.held&&!f.boss);

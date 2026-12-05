@@ -9,7 +9,7 @@ const TIERS=[
  {n:'四瞳',c:0xcfc2a0,f:0xfff0d0,r:.80,v:160},
  {n:'角魔',c:0x6a4a7a,f:0xd0a0ff,r:.92,v:220},
  {n:'夜魇王',c:0x8a1a1a,f:0xff5040,r:1.06,v:300}];
-const DEF={mspd:.5,cutSpd:9,g:12,magnet:1.5,zone:.35,unitLen:2.5,charges:4,recharge:8,cutCharge:.35,padLife:8,spawn:1.8,top:4,dmg:1,heal:1};
+const DEF={mspd:.5,cutSpd:9,g:12,magnet:1.5,zone:.35,unitLen:2.5,charges:4,recharge:14,cutCharge:.2,padLife:8,spawn:1.8,top:4,dmg:1,heal:1};
 const DMG=[4,6,9,13,18,24,32,40],HEAL=[3,4,6,8,10,13,16,20];
 const SL=[['mspd','怪物速度',.2,1.5,.05],['cutSpd','斩击最低刀速',0,30,1],['g','重力',6,20,.5],['magnet','同级吸附',0,5,.1],['zone','防线区高度',.15,.5,.05],['unitLen','每格荆魂可画长度',1,6,.25],['charges','荆魂上限（格）',1,8,1],['recharge','荆魂每格恢复秒',2,30,1],['cutCharge','每斩回复荆魂',0,1,.05],['padLife','荆棘耐久',6,80,2],['spawn','出怪间隔',.6,3.5,.1],['top','最大出怪级',1,5,1],['dmg','落地伤害倍率',.25,3,.25],['heal','祝福回血倍率',.25,3,.25]];
 const P={...DEF};
@@ -25,7 +25,7 @@ const CARDS=[
  ['bossDmg','斩',2,'重斩','斩夜魇王每刀多掉 1 血',()=>M.bossDmg+=1],
  ['slowCut','斩',2,'月光刃','一刀连斩 3 只，时间放慢 1.5 秒',()=>M.slowCut=1],
  ['behead','斩',2,'众志成城','夜魇王出现后，所有伙伴的技能冷却缩短 40%',()=>M.rally=1],
- ['netLen','棘',0,'轻藤','画荆棘消耗的荆魂 -15%',()=>M.netCost-=.15],
+ ['netLen','棘',0,'轻藤','荆棘生长消耗的荆魂 -15%',()=>M.netCost-=.15],
  ['netLife','棘',0,'坚韧藤','荆棘耐久 +35%，能多挡几次怪物',()=>M.netLife+=.35],
  ['cutCharge','棘',1,'斩魔充能','斩杀怪物时回复的荆魂 +20%',()=>M.cutMul+=.2],
  ['netCap','棘',1,'荆魂之瓮','荆魂上限 +50%',()=>{M.capMul+=.5}],

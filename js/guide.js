@@ -42,7 +42,7 @@ const GPAGES=[
     gArrow(x+w*.33,y+h*.74,x+w*.47,y+h*.74,'#e0a63a');
     const cx=x+w*.68,cy=y+h*.72,p=(now%1400)/1400;ctx.save();ctx.translate(cx,cy);ctx.rotate(p*.8);ctx.beginPath();for(let i=0;i<16;i++){const an=i*Math.PI/8,rk=i%2?R*.75:R*1.4;ctx.lineTo(Math.cos(an)*rk,Math.sin(an)*rk)}ctx.closePath();ctx.fillStyle='#b3261e';ctx.fill();ctx.lineWidth=3;ctx.strokeStyle='#000';ctx.stroke();ctx.restore();
     gPut(gMon(1,R*1.1),cx,cy-b,.8,.04)}},
-  {title:'斩杀 · 荆棘',cap:'划怪斩杀，墙下画荆棘',art(x,y,w,h,now){const R=Math.min(w,h)/12,k=(now%1600)/1600;
+  {title:'斩杀 · 荆棘',cap:'划怪斩杀，荆棘自己长',art(x,y,w,h,now){const R=Math.min(w,h)/12,k=(now%1600)/1600;
     const m=gMon(2,R);ctx.save();ctx.beginPath();ctx.rect(x,y,w,h*.5);ctx.clip();
     const sp=Math.min(1,k*2.2)*10;ctx.save();ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+w,y);ctx.lineTo(x+w,y+h*.2);ctx.lineTo(x,y+h*.38);ctx.closePath();ctx.clip();gPut(m,x+w*.42-sp,y+h*.26-sp,1,-.1);ctx.restore();
     ctx.save();ctx.beginPath();ctx.moveTo(x,y+h*.38);ctx.lineTo(x+w,y+h*.2);ctx.lineTo(x+w,y+h);ctx.lineTo(x,y+h);ctx.closePath();ctx.clip();gPut(m,x+w*.42+sp,y+h*.26+sp,1,.1);ctx.restore();ctx.restore();
@@ -50,7 +50,8 @@ const GPAGES=[
     gWall(x+w*.04,y+h*.62,w*.92,h*.1);
     const vy=y+h*.86,xe=x+w*.1+w*.78*Math.min(1,k*1.4);ctx.beginPath();for(let xx=x+w*.1;xx<=xe;xx+=4)ctx.lineTo(xx,vy+Math.sin((xx-x)/18)*6);ctx.lineWidth=9;ctx.strokeStyle='#000';ctx.stroke();ctx.lineWidth=4;ctx.strokeStyle='#efe3c4';ctx.stroke();
     ctx.fillStyle='#000';for(let xx=x+w*.14;xx<xe;xx+=18){const yy=vy+Math.sin((xx-x)/18)*6,s=(xx/18|0)%2?-1:1;ctx.beginPath();ctx.moveTo(xx-4,yy);ctx.lineTo(xx,yy+s*12);ctx.lineTo(xx+4,yy);ctx.fill()}
-    gFinger(xe+6,vy+4,1,-.3)}},
+    // no finger: the vine grows by itself, a 荆魂 ember burning at its tip
+    {const yy=vy+Math.sin((xe-x)/18)*6,fl=4+Math.abs(Math.sin(now/90))*3;ctx.beginPath();ctx.moveTo(xe,yy-fl*2.6);ctx.quadraticCurveTo(xe+fl*1.4,yy-fl*.3,xe,yy+fl*.8);ctx.quadraticCurveTo(xe-fl*1.4,yy-fl*.3,xe,yy-fl*2.6);ctx.fillStyle='#e0832a';ctx.fill();ctx.lineWidth=2.5;ctx.strokeStyle='#000';ctx.stroke()}}},
   {title:'伙伴 · 祝福',cap:'每阶段选伙伴、点祝福',art(x,y,w,h,now){const s=Math.min(w,h)/10,b=Math.sin(now/350)*3;
     gWall(x+w*.04,y+h*.74,w*.92,h*.1);gPut(gPet('cat',s),x+w*.22,y+h*.58+b,.8,-.05);gPut(gPet('frog',s*.9),x+w*.5,y+h*.62-b,.7,.08);gPut(gPet('bird',s*.8),x+w*.3,y+h*.22+b,.6,-.15);
     const cx=x+w*.74,cy=y+h*.36;ctx.save();ctx.strokeStyle='#e0a63a';ctx.lineWidth=4;ctx.beginPath();for(let i=0;i<=40;i++){const a=i/40*Math.PI*1.6-Math.PI/2,r=8+i*1.4;ctx.lineTo(cx+Math.cos(a)*r,cy+Math.sin(a)*r)}ctx.stroke();ctx.restore();
