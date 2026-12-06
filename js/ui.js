@@ -3,13 +3,19 @@
 // ================= canvas UI: everything the player sees outside the 3D fruit is drawn here =================
 const FS=1.2;   // global text scale: every size passed to txt/para/F is multiplied by this
 // two faces only: angular brush title face for big text (>=17, or w==='T'), system sans for small text (w==='B' forces it). No faux bold.
-const F=(s,w)=>`${Math.round(s*FS)}px ${(w==='T'||(w!=='B'&&s>=17))?PF.fontTitle:PF.font}`;
+// English (i18n.js): a classic serif for titles and buttons, system sans for small text
+const EN_T='"Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif',EN_B='-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
+const F=(s,w)=>{const en=typeof isEN==='function'&&isEN(),t=(w==='T'||(w!=='B'&&s>=17));return `${Math.round(s*FS*(en&&t?.92:1))}px ${t?(en?EN_T:PF.fontTitle):(en?EN_B:PF.font)}`};
 const ease=t=>{t=Math.min(1,Math.max(0,t));const c=1.7;return 1+(c+1)*Math.pow(t-1,3)+c*Math.pow(t-1,2)};
 function rr(x,y,w,h,r){w=Math.max(0,w);h=Math.max(0,h);r=Math.max(0,Math.min(r,w/2,h/2));ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
-function txt(s,x,y,size,col,align,stroke,w){ctx.font=F(size,w);ctx.textAlign=align||'center';ctx.textBaseline='middle';
+function txt(s,x,y,size,col,align,stroke,w){if(typeof tr==='function')s=tr(s);ctx.font=F(size,w);ctx.textAlign=align||'center';ctx.textBaseline='middle';
   if(stroke){ctx.lineJoin='round';ctx.lineWidth=stroke;ctx.strokeStyle='#000000';ctx.strokeText(s,x,y)}ctx.fillStyle=col;ctx.fillText(s,x,y)}
-function wrap(s,maxW,size){ctx.font=F(size);const out=[];let line='';for(const c of s){if(c==='\n'){out.push(line);line='';continue}if(ctx.measureText(line+c).width>maxW&&line){out.push(line);line=c}else line+=c}if(line)out.push(line);return out}
+function wrap(s,maxW,size){if(typeof tr==='function')s=tr(s);ctx.font=F(size);const out=[];let line='';
+  if(!/[\u3000-\u9fff]/.test(s)){for(const para of s.split('\n')){line='';for(const wd of para.split(' ')){const t=line?line+' '+wd:wd;if(ctx.measureText(t).width>maxW&&line){out.push(line);line=wd}else line=t}out.push(line)}return out}   // English: break between words
+  for(const c of s){if(c==='\n'){out.push(line);line='';continue}if(ctx.measureText(line+c).width>maxW&&line){out.push(line);line=c}else line+=c}if(line)out.push(line);return out}
 function para(s,x,y,maxW,size,col,lh,align){lh*=FS;const L=wrap(s,maxW,size);L.forEach((l,i)=>txt(l,x,y+i*lh,size,col,align||'left'));return L.length*lh}
+// shrink a label so it fits a width (English labels run longer than Chinese ones)
+function fitSize(s,size,maxW,w){if(typeof tr==='function')s=tr(s);ctx.font=F(size,w);const m=ctx.measureText(s).width;return m>maxW?Math.max(9,size*maxW/m):size}
 const paraH=(s,maxW,size,lh)=>s?wrap(s,maxW,size).length*lh*FS:0;
 
 // hit regions are rebuilt every frame; input uses the last frame's list
@@ -33,7 +39,7 @@ function button(id,x,y,w,h,label,o={}){
   const ink=o.ink||'#efe3c4',cy=by+bh/2;
   if(o.icon)o.icon(bx+bw/2,cy);
   else if(o.sub){txt(label,bx+14,by+18,o.size||16,ink,'left',3);para(o.sub,bx+14,by+38,bw-28,12,o.subInk||'#efe3c4',16)}
-  else txt(label,bx+bw/2,cy+1,o.size||18,ink,'center',3);
+  else txt(label,bx+bw/2,cy+1,fitSize(label,o.size||18,bw-14),ink,'center',3);
   if(o.badge){const qx=bx+bw-4,qy=by+2;ctx.save();ctx.translate(qx,qy);ctx.rotate(Math.PI/4);ctx.fillStyle='#b3261e';ctx.fillRect(-10,-10,20,20);ctx.lineWidth=2.5;ctx.strokeStyle='#000';ctx.strokeRect(-10,-10,20,20);ctx.restore();txt(String(o.badge),qx,qy+1,12,'#efe3c4','center',3)}
   ctx.restore();
   if(!dis)hit(id,x,y,w,h,{on:o.on,scrollKey:o.scrollKey});
@@ -57,7 +63,7 @@ function ribbon(cx,y,w,label,col){const h=46,x=cx-w/2;ctx.save();
   for(const s of[-1,1]){ctx.beginPath();const ex=s<0?x-22:x+w+22,ix=s<0?x+10:x+w-10;ctx.moveTo(ix,y+12);ctx.lineTo(ex,y+12);ctx.lineTo(ex+s*-12,y+12+h/2);ctx.lineTo(ex,y+12+h);ctx.lineTo(ix,y+12+h);ctx.closePath();ctx.fillStyle='#4a120c';ctx.fill();ctx.lineWidth=3;ctx.strokeStyle='#000';ctx.stroke()}
   ctx.fillStyle='#000';ctx.fillRect(x+5,y+6,w,h);
   ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+w,y);ctx.lineTo(x+w,y+h);ctx.lineTo(x,y+h);ctx.closePath();ctx.fillStyle=col||'#a8231a';ctx.fill();ctx.lineWidth=3.5;ctx.strokeStyle='#000';ctx.stroke();
-  ctx.strokeStyle='#efe3c4';ctx.lineWidth=1.5;ctx.strokeRect(x+5,y+5,w-10,h-10);ctx.restore();txt(label,cx,y+h/2+1,26,'#efe3c4','center',6)}
+  ctx.strokeStyle='#efe3c4';ctx.lineWidth=1.5;ctx.strokeRect(x+5,y+5,w-10,h-10);ctx.restore();txt(label,cx,y+h/2+1,fitSize(label,26,w-40),'#efe3c4','center',6)}
 function dim(a){ctx.fillStyle=`rgba(5,4,6,${a})`;ctx.fillRect(0,0,cw,ch);hit('block',0,0,cw,ch,{})}
 function heart(x,y,s,col){ctx.save();ctx.translate(x,y);ctx.scale(s/24,s/24);ctx.beginPath();ctx.moveTo(0,8);ctx.bezierCurveTo(-14,-2,-10,-14,0,-6);ctx.bezierCurveTo(10,-14,14,-2,0,8);ctx.fillStyle=col;ctx.fill();ctx.lineWidth=3;ctx.strokeStyle='#000000';ctx.stroke();ctx.restore()}
 
@@ -189,6 +195,7 @@ function drawPause(now){
   button('pzRe',bx,y,bw,54,'重新开始',{...BTN.sec,size:20,on:start});y+=66;
   button('pzHome',bx,y,bw,54,'回主页',{...BTN.ghost,size:20,on:goHome});
   button('pzTune',px+pw-62,py+ph-58,46,46,'',{...BTN.ghost,icon:icoGear,on:()=>{ov='tune';scrollY=0}});
+  langButton('pzLang',px+16,py+ph-58,56,46);
   ctx.globalAlpha=1}
 function openOv(name){if(state==='pick'||state==='over'||state==='won'||(state==='menu'&&name!=='tune'))return;selNode=null;
   if(ov){ov=name;return}prevState=state;if(state==='play')state='pause';ov=name;scrollY=0;ovT=performance.now()}

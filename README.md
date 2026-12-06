@@ -26,3 +26,4 @@ python -m http.server 8000
 - `js/minions.js` 小怪美术
 - `js/ui.js` 界面与交互
 - `js/guide.js` 首页与玩法说明卡片
+- `js/i18n.js` 中英双语文本

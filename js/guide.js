@@ -89,14 +89,17 @@ function gCard(i,cx,cy,w,h,rot,now){const pg=GPAGES[i],k=w/300;
   txt(pg.title,w/2-14,10+rh/2+1,Math.round(19*k+2),'#efe3c4','center',4,'T');
   para(pg.cap,16,ay+ah+Math.round(14*k+6),w-30,Math.max(12,Math.round(14*k)),'#1a1214',Math.max(16,Math.round(19*k)),'left');
   ctx.save();ctx.translate(w-30,10+rh/2);ctx.rotate(-.2);ctx.scale(.8,.8);ctx.beginPath();for(let j=0;j<14;j++){const an=j/14*Math.PI*2,r=j%2?15:18;ctx.lineTo(Math.cos(an)*r,Math.sin(an)*r)}ctx.closePath();ctx.fillStyle='#8a1a14';ctx.fill();ctx.lineWidth=2.5;ctx.strokeStyle='#000';ctx.stroke();
-  txt('一二三四'[i],0,1,15,'#efe3c4','center',3,'T');ctx.restore();
+  txt((isEN()?['I','II','III','IV']:'一二三四')[i],0,1,15,'#efe3c4','center',3,'T');ctx.restore();
   ctx.restore()}
 // home page: title, the three cards scattered around, 开始游戏 in the middle
 function drawMenu(now){
   dim(.35);const st=PF.safeTop(),sb=PF.safeBottom(),H=ch-st-sb,bob=Math.sin(now/600)*4,top=st;
-  ctx.save();const fs=Math.min(58,cw/6.6,H*.07);ctx.font=F(fs);ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
-  const ty=top+H*.085+bob;ctx.lineWidth=13;ctx.strokeStyle='#000';ctx.strokeText('夜魇防线',cw/2,ty);ctx.fillStyle='#b3261e';ctx.fillText('夜魇防线',cw/2+4,ty+5);ctx.fillStyle='#efe3c4';ctx.fillText('夜魇防线',cw/2,ty);ctx.restore();
-  txt('喂大最强的夜魇，再亲手斩了它',cw/2,ty+fs*.75,14,'#cdbf9f','center',4);
+  // title: one brush line in Chinese; two stacked caps lines in English
+  ctx.save();const TL=isEN()?['NIGHTMARE','RAMPART']:['夜魇防线'];let fs=Math.min(58,cw/6.6,H*.07);ctx.font=F(fs);
+  if(isEN()){fs=Math.min(44,fs*(cw-140)/Math.max(...TL.map(l=>ctx.measureText(l).width)));ctx.font=F(fs)}ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
+  const ty=top+H*.085+bob,lh=fs*.98;ctx.lineWidth=Math.min(13,fs*.24);
+  TL.forEach((l,i)=>{const y=ty+(i-(TL.length-1)/2)*lh;ctx.strokeStyle='#000';ctx.strokeText(l,cw/2,y);ctx.fillStyle='#b3261e';ctx.fillText(l,cw/2+3,y+4);ctx.fillStyle='#efe3c4';ctx.fillText(l,cw/2,y)});ctx.restore();
+  txt('喂大最强的夜魇，再亲手斩了它',cw/2,ty+(TL.length-1)/2*lh+fs*.75,14,'#cdbf9f','center',4);
   const w=Math.min(cw*.5,H*.255,250),h=w*.98,sw=Math.sin(now/1300),dx=w*.47;
   gCard(0,cw*.5-dx,top+H*.29,w,h,-.07+sw*.004,now);
   gCard(1,cw*.5+dx,top+H*.405,w,h,.06-sw*.004,now);
@@ -104,6 +107,7 @@ function drawMenu(now){
   button('start',cw/2-bw/2,by,bw,66,'开始游戏',{glow:true,size:24,on:start});
   gCard(2,cw*.5-dx,top+H*.735,w,h,.05+sw*.004,now);
   gCard(3,cw*.5+dx,top+H*.85,w,h,-.06-sw*.004,now);
+  langButton('lang',12,10+st,56,50);
   button('snd',cw-12-52,10+st,52,50,'',{...BTN.ghost,icon:(x,y)=>icoSound(x,y,SND.on),on:()=>SND.toggle()});
   if(best)txt('最快 '+fmt(best),cw*.25,top+H*.975,13,'#c8bca0','center',4);
 }
