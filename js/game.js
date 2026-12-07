@@ -20,7 +20,7 @@ function gainXP(f){if(f.boss)return;xp+=XPT[f.t]*(M.xp||1);
   while(xp>=xpNeed(lvl+1)){lvl++;SND.level(Math.min(6,lvl));
     if(lvl%3&&PK.some(petAvail))pend++;else pts++;
     if(lvl===10)xpT7=time;float(0,VH/2-4.2,'升级 Lv'+lvl,'#e8c547',26)}}
-const enemyPace=()=>xpT7<0?1:Math.min(2,1+(time-xpT7)*.0025);   // from the 10th reward (same xp as the old 7th): +15% per minute, up to double
+const enemyPace=()=>Math.min(2,1+.03*lvl);   // jinhao: every reward speeds enemies up a little, +3% each, up to double
 const stopFor=s=>{hitStop=Math.min(.12,Math.max(hitStop,s))};
 const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 
