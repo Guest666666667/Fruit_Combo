@@ -7,20 +7,20 @@ best=+PF.get('fc-best-time')||0;
 let hitStop=0,hurtT=0,endT=0,endWin=false,bestCombo=0,tut=+PF.get('fc-tut')||0;   // tut bits: 1 = has cut, 2 = has grown a thorn
 // ---------- experience (jinhao 2026-12-05): kills level you up, not new stages ----------
 // Kill xp (jinhao): tier n gives 20^(n-1) (1, 20, 400, 8000 …), far more than the xp of the minions it swallowed, so keeping big monsters pays.
-// Level step L-1 → L costs 10·20^((L-1)/2), rounded to 2 digits (10, 45, 200, 890, 4000 …): about two levels per monster tier.
+// Level step L-1 → L costs 10·20^((L-1)/3), rounded to 2 digits (10, 27, 74, 200, 540 …): three rewards per monster tier (jinhao 2026-12-07).
 // Monster xp stops at the top tier while steps keep growing, so late levels get very slow on purpose; no cap. Enemies speed up after Lv7.
-// Odd levels: pick a companion. Even levels: a blessing point (no popup once the tree is full).
+// Rewards cycle companion, companion, blessing (a blessing point instead when no companion is left; no popup once the tree is full).
 const XPT=[0,1,2,3,4,5,6,7].map(t=>Math.pow(20,t));
 let xp=0,xpT7=-1;
 const sig2=v=>{const e=Math.pow(10,Math.max(0,Math.floor(Math.log10(v))-1));return Math.round(v/e)*e};
-const XPC=[0];for(let L=1;L<=80;L++)XPC.push(XPC[L-1]+sig2(10*Math.pow(20,(L-1)/2)));
+const XPC=[0];for(let L=1;L<=80;L++)XPC.push(XPC[L-1]+sig2(10*Math.pow(20,(L-1)/3)));
 const xpNeed=n=>n<=0?0:XPC[Math.min(n,XPC.length-1)];   // total xp to reach level n
 function xpInfo(){const n=lvl,a=xpNeed(n),b=xpNeed(n+1);return{lv:n,cur:xp,from:n?a:0,to:b,f:Math.max(0,Math.min(1,(xp-(n?a:0))/(b-(n?a:0))))}}
 function gainXP(f){if(f.boss)return;xp+=XPT[f.t]*(M.xp||1);
   while(xp>=xpNeed(lvl+1)){lvl++;SND.level(Math.min(6,lvl));
-    if(lvl%2&&PK.some(petAvail))pend++;else pts++;
-    if(lvl===7)xpT7=time;float(0,VH/2-4.2,'升级 Lv'+lvl,'#e8c547',26)}}
-const enemyPace=()=>xpT7<0?1:Math.min(2,1+(time-xpT7)*.0025);   // after the 7th reward: +15% per minute, up to double
+    if(lvl%3&&PK.some(petAvail))pend++;else pts++;
+    if(lvl===10)xpT7=time;float(0,VH/2-4.2,'升级 Lv'+lvl,'#e8c547',26)}}
+const enemyPace=()=>xpT7<0?1:Math.min(2,1+(time-xpT7)*.0025);   // from the 10th reward (same xp as the old 7th): +15% per minute, up to double
 const stopFor=s=>{hitStop=Math.min(.12,Math.max(hitStop,s))};
 const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 

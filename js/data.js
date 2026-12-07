@@ -9,7 +9,7 @@ const TIERS=[
  {n:'四瞳',c:0xcfc2a0,f:0xfff0d0,r:.80,v:160},
  {n:'角魔',c:0x6a4a7a,f:0xd0a0ff,r:.92,v:220},
  {n:'夜魇王',c:0x8a1a1a,f:0xff5040,r:1.06,v:300}];
-const DEF={mspd:.5,cutSpd:9,g:12,magnet:1.5,zone:.35,unitLen:2.5,charges:4,recharge:7.5,cutCharge:0,padLife:4,growEvery:3.52,tipDecay:.6,kzone:1,pMax:100,pKnock:20,pDrain:14,pLock:3,spawn:1.8,top:4,dmg:1,heal:1};
+const DEF={mspd:.5,cutSpd:9,g:12,magnet:1.5,zone:.35,unitLen:2.5,charges:4,recharge:7.5,cutCharge:0,padLife:4,growEvery:3.52,tipDecay:.6,kzone:1,pMax:150,pKnock:20,pDrain:14,pLock:3,spawn:1.8,top:4,dmg:1,heal:1};
 const DMG=[4,6,9,13,18,24,32,40],HEAL=[3,4,6,8,10,13,16,20];
 const SL=[['mspd','怪物速度',.2,1.5,.05],['cutSpd','斩击最低刀速',0,30,1],['g','重力',6,20,.5],['magnet','同级吸附',0,5,.1],['zone','防线区高度',.15,.5,.05],['growEvery','荆棘每段生长秒',.5,8,.04],['tipDecay','每多一倍枝头单枝速度',.3,1,.05],['kzone','反弹区占城墙比例',.2,1,.05],['pKnock','每次反弹压力',0,50,1],['pLock','过压冷却秒',.5,8,.5],['padLife','荆棘耐久',1,40,1],['spawn','出怪间隔',.6,3.5,.1],['dmg','落地伤害倍率',.25,3,.25],['heal','祝福回血倍率',.25,3,.25]];
 const P={...DEF};
