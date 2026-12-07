@@ -128,7 +128,7 @@ function slice(f,a,b,chain){const st=stroke||{combo:0};
 const zoneTop=()=>-VH/2+VH*P.zone;                // visual: top of the painted wall; thorn plants grow below it
 const knockTop=()=>-VH/2+VH*P.zone*P.kzone;       // logic: below this line the blade knocks instead of cutting (the whole wall by default, jinhao 2026-12-07)
 function thornEnergy(){return{cur:0,max:1,name:'',low:false}}   // legacy HUD hook: there is no 荆魂 any more
-// ---------- knock pressure (jinhao): every knock-back fills the gauge; when full it overheats and the blade can't knock until it drains ----------
+// ---------- knock pressure (jinhao): every knock-back fills the gauge; when full it overheats: until it drains the wall-zone blade turns red and attacks (cuts) instead of knocking ----------
 let kPress=0,kHot=false,kPressT=-9;
 const pressMax=()=>P.pMax*(M.pCap||1);
 function pressInfo(){return{f:Math.max(0,Math.min(1,kPress/pressMax())),hot:kHot}}   // for the HUD gauge
@@ -210,8 +210,8 @@ function moveStroke(p){if(!stroke||state!=='play')return;p.t=performance.now();s
   const wp=toW(p.x,p.y),wprev=stroke.wl;stroke.wl=wp;
   const dtS=Math.max(.004,(p.t-(stroke.lt||p.t-16))/1000),sp=Math.hypot(wp.x-wprev.x,wp.y-wprev.y)/dtS;stroke.lt=p.t;
   stroke.v=stroke.v==null?sp:stroke.v*.5+sp*.5;
-  const inZ=wp.y<=knockTop();if(inZ)p.zone=kHot?2:1;   // below the knock line the blade knocks monsters back up instead of cutting (2 = overheated: does nothing)
-  if(stroke.v>=P.cutSpd){p.fast=1;stroke.lf=p.t;if(inZ)checkKnock(wprev,wp);else checkCut(wprev,wp)}
+  const inZ=wp.y<=knockTop();if(inZ)p.zone=kHot?2:1;   // below the knock line the blade knocks monsters back up instead of cutting (2 = overheated: red blade that attacks, jinhao 2026-12-07)
+  if(stroke.v>=P.cutSpd){p.fast=1;stroke.lf=p.t;if(inZ&&!kHot)checkKnock(wprev,wp);else checkCut(wprev,wp)}
   else if(p.t-(stroke.lf||0)>120)stroke.combo=0;
 }
 // wall-zone blade (jinhao): same as a thorn bounce — no damage, the monster is flung back up along the swing
