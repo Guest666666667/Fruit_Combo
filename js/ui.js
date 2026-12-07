@@ -95,8 +95,8 @@ function drawHUD(now){
     ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle=on?hex(t.c):i<=pk?'#3a2a2a':'#151213';ctx.fill();ctx.lineWidth=2.5;ctx.strokeStyle='#000';ctx.stroke();
     if(!on){ctx.beginPath();ctx.arc(x,y,r*.4,0,7);ctx.fillStyle=hex(t.c);ctx.globalAlpha=.45;ctx.fill();ctx.globalAlpha=1}
     if(i===n-1){ctx.beginPath();ctx.moveTo(x-r,y-r+2);ctx.lineTo(x-r*.6,y-r-6);ctx.lineTo(x-r*.2,y-r);ctx.lineTo(x,y-r-8);ctx.lineTo(x+r*.2,y-r);ctx.lineTo(x+r*.6,y-r-6);ctx.lineTo(x+r,y-r+2);ctx.closePath();ctx.fillStyle=on?'#e0a63a':'#3a3236';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#000';ctx.stroke()}});
-  // time: small, under the pause button
-  txt(fmt(time),12,top+bh+14,15,'#efe3c4','left',4,'B');
+  // time: top centre, under the stage track (below the boss bar while the boss is up) (jinhao 2026-12-07)
+  txt(fmt(time),cw/2,top+bh+(boss&&!boss.dead?32:14),15,'#efe3c4','center',4,'B');
   // boss: a slim bar under the stage track, a little crown instead of a name
   if(boss&&!boss.dead){const by=top+bh+10,f=boss.bhp/boss.bmax;
     ctx.fillStyle='#000';ctx.fillRect(x0-3,by-3,tw+6,14);ctx.fillStyle='#3a0c0a';ctx.fillRect(x0,by,tw,8);ctx.fillStyle='#c8302a';ctx.fillRect(x0,by,tw*f,8);ctx.fillStyle='#e8745a';ctx.fillRect(x0,by,tw*f,2);
@@ -116,8 +116,8 @@ function drawHUD(now){
    const X=xpInfo(),yy=by+27;ctx.fillStyle='#000';ctx.fillRect(bx-3,yy-2,bw+6,10);ctx.fillStyle='#2b2410';ctx.fillRect(bx,yy,bw,6);
    ctx.fillStyle='#e8c547';ctx.fillRect(bx,yy,bw*X.f,6);ctx.fillStyle='#fff1a8';ctx.fillRect(bx,yy,bw*X.f,2);
    txt('Lv'+X.lv,bx-8,yy+3,11,'#e8c547','right',3,'B');
-   // knock pressure gauge (jinhao): an empty slot right of the HP bar that fills with every knock-back; overheated = swollen pulsing red
-   const K=pressInfo(),gx=bx+bw+12,gw=12,gh=yy+6-(by-1),hs=K.hot?1+.12*Math.sin(now/70):1,cx=gx+gw/2,cy=by-1+gh/2,w2=gw*hs,h2=gh*(K.hot?1+.06*Math.sin(now/70):1);
+   // knock pressure gauge (jinhao): top left under the pause button, taller than before (jinhao 2026-12-07); fills with every knock-back; overheated = swollen pulsing red
+   const K=pressInfo(),gw=14,gh=62,hs=K.hot?1+.12*Math.sin(now/70):1,cx=10+23,cy=top+bh+24+gh/2,w2=gw*hs,h2=gh*(K.hot?1+.06*Math.sin(now/70):1);
    // gothic restyle: an iron-banded vial of cold liquid with a bone skull stopper; it boils red and cracks when overheated
    const L=cx-w2/2,T=cy-h2/2;if(K.hot){ctx.save();ctx.globalAlpha=.35+.25*Math.sin(now/70);ctx.fillStyle='#c8302a';ctx.fillRect(L-6,T-6,w2+12,h2+12);ctx.restore()}
    ctx.fillStyle='#000';ctx.beginPath();ctx.moveTo(L-3,T+2);ctx.lineTo(L+w2/2,T-5);ctx.lineTo(L+w2+3,T+2);ctx.lineTo(L+w2+3,T+h2+3);ctx.lineTo(L-3,T+h2+3);ctx.closePath();ctx.fill();
