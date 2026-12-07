@@ -126,7 +126,7 @@ function slice(f,a,b,chain){const st=stroke||{combo:0};
     if(o){float(o.x,o.y+o.r+.4,'溅血','#d8382c',18);slice(o,{x:f.x,y:f.y},{x:o.x,y:o.y},true)}}
 }
 const zoneTop=()=>-VH/2+VH*P.zone;                // visual: top of the painted wall; thorn plants grow below it
-const knockTop=()=>-VH/2+VH*P.zone*P.kzone;       // logic: below this line the blade knocks instead of cutting (half the wall, jinhao)
+const knockTop=()=>-VH/2+VH*P.zone*P.kzone;       // logic: below this line the blade knocks instead of cutting (the whole wall by default, jinhao 2026-12-07)
 function thornEnergy(){return{cur:0,max:1,name:'',low:false}}   // legacy HUD hook: there is no 荆魂 any more
 // ---------- knock pressure (jinhao): every knock-back fills the gauge; when full it overheats and the blade can't knock until it drains ----------
 let kPress=0,kHot=false,kPressT=-9;
@@ -437,8 +437,7 @@ function draw2d(){
   ctx.fillStyle='#000';for(let i=0;i<3;i++){const sp=18+i*7,T=(now/1000/sp+i*.37)%1,x=-40+T*(cw+80),y=ch*(.08+.07*i)+Math.sin(now/700+i*2)*14,s=7+i*2,fl=Math.sin(now/90+i*3);
     ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x-s,y-s*fl,x-s*2.1,y-s*.4*fl);ctx.quadraticCurveTo(x-s*1.1,y+s*.1,x,y+s*.45);ctx.quadraticCurveTo(x+s*1.1,y+s*.1,x+s*2.1,y-s*.4*fl);ctx.quadraticCurveTo(x+s,y-s*fl,x,y);ctx.fill()}
   
-  // the knock line (logic, half the wall): below it the blade knocks instead of cutting; faint blue, red while the pressure gauge is overheated
-  if(typeof drawKnockLine==='function')drawKnockLine(now);else{const ky=toS(0,knockTop()).y;ctx.globalAlpha=.3+.12*Math.sin(now/400);ctx.fillStyle=kHot?'#c8302a':'#7fd0e8';for(let x=0;x<cw;x+=18)ctx.fillRect(x,ky,10,2);ctx.globalAlpha=1}
+  // no knock line is drawn any more (jinhao 2026-12-07): the whole wall knocks, so the wall itself shows the zone
   ctx.font='13px Nunito,sans-serif';ctx.textAlign='right';ctx.fillStyle='rgba(239,227,196,.6)';
   
   if(typeof drawThorns==='function')drawThorns(now);else{
